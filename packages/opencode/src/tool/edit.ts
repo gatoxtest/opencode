@@ -13,6 +13,9 @@ import { App } from "../app/app"
 import { File } from "../file"
 import { Bus } from "../bus"
 import { FileTime } from "../file/time"
+import { ReplaceStrategy } from "./replace-strategy"
+
+const replaceStrategy = new ReplaceStrategy()
 
 export const EditTool = Tool.define("edit", {
   description: DESCRIPTION,
@@ -64,7 +67,7 @@ export const EditTool = Tool.define("edit", {
       await FileTime.assert(ctx.sessionID, filepath)
       contentOld = await file.text()
 
-      contentNew = replace(contentOld, params.oldString, params.newString, params.replaceAll)
+      contentNew = replaceStrategy.replace(contentOld, params.oldString, params.newString, params.replaceAll)
       await file.write(contentNew)
       await Bus.publish(File.Event.Edited, {
         file: filepath,
@@ -101,8 +104,6 @@ export const EditTool = Tool.define("edit", {
     }
   },
 })
-
-export type Replacer = (content: string, find: string) => Generator<string, void, unknown>
 
 // Similarity thresholds for block anchor fallback matching
 const SINGLE_CANDIDATE_SIMILARITY_THRESHOLD = 0.0
@@ -558,34 +559,4 @@ function trimDiff(diff: string): string {
   })
 
   return trimmedLines.join("\n")
-}
-
-export function replace(content: string, oldString: string, newString: string, replaceAll = false): string {
-  if (oldString === newString) {
-    throw new Error("oldString and newString must be different")
-  }
-
-  for (const replacer of [
-    SimpleReplacer,
-    LineTrimmedReplacer,
-    BlockAnchorReplacer,
-    WhitespaceNormalizedReplacer,
-    IndentationFlexibleReplacer,
-    EscapeNormalizedReplacer,
-    // TrimmedBoundaryReplacer,
-    // ContextAwareReplacer,
-    // MultiOccurrenceReplacer,
-  ]) {
-    for (const search of replacer(content, oldString)) {
-      const index = content.indexOf(search)
-      if (index === -1) continue
-      if (replaceAll) {
-        return content.replaceAll(search, newString)
-      }
-      const lastIndex = content.lastIndexOf(search)
-      if (index !== lastIndex) continue
-      return content.substring(0, index) + newString + content.substring(index + search.length)
-    }
-  }
-  throw new Error("oldString not found in content or was found multiple times")
 }
