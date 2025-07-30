@@ -73,6 +73,12 @@ type SetEditorContentMsg struct {
 type FileRenderedMsg struct {
 	FilePath string
 }
+type SendFailedMsg struct {
+	Text        string
+	Attachments []opencode.FilePartParam
+	Error       string
+	MessageID   string
+}
 
 func New(
 	ctx context.Context,
@@ -502,7 +508,12 @@ func (a *App) SendPrompt(ctx context.Context, prompt Prompt) (*App, tea.Cmd) {
 		if err != nil {
 			errormsg := fmt.Sprintf("failed to send message: %v", err)
 			slog.Error(errormsg)
-			return toast.NewErrorToast(errormsg)()
+			return SendFailedMsg{
+				Text:        text,
+				Attachments: attachments,
+				Error:       errormsg,
+				MessageID:   message.ID,
+			}
 		}
 		return nil
 	})
