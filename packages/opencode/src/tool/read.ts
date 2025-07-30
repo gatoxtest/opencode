@@ -6,6 +6,7 @@ import { LSP } from "../lsp"
 import { FileTime } from "../file/time"
 import DESCRIPTION from "./read.txt"
 import { App } from "../app/app"
+import { ImageProcessor } from "../util/image"
 
 const DEFAULT_READ_LIMIT = 2000
 const MAX_LINE_LENGTH = 2000
@@ -47,7 +48,32 @@ export const ReadTool = Tool.define("read", {
     const limit = params.limit ?? DEFAULT_READ_LIMIT
     const offset = params.offset || 0
     const isImage = isImageFile(filePath)
-    if (isImage) throw new Error(`This is an image file of type: ${isImage}\nUse a different tool to process images`)
+
+    if (isImage) {
+      // Handle image files by processing and returning them as base64 data URL
+      const buffer = await file.arrayBuffer()
+
+      // Process image to resize/compress if needed
+      const processedBuffer = await ImageProcessor.process(buffer)
+      const base64 = processedBuffer.toString("base64")
+      const mimeType = ImageProcessor.getMimeType(processedBuffer)
+      const dataUrl = `data:${mimeType};base64,${base64}`
+
+      const output = `<image>\n${dataUrl}\n</image>`
+      const preview = `Image file: ${path.basename(filePath)} (${isImage})`
+
+      // just warms the lsp client
+      await LSP.touchFile(filePath, true)
+      FileTime.read(ctx.sessionID, filePath)
+
+      return {
+        title: path.relative(App.info().path.root, filePath),
+        output,
+        metadata: {
+          preview,
+        },
+      }
+    }
     const lines = await file.text().then((text) => text.split("\n"))
     const raw = lines.slice(offset, offset + limit).map((line) => {
       return line.length > MAX_LINE_LENGTH ? line.substring(0, MAX_LINE_LENGTH) + "..." : line
