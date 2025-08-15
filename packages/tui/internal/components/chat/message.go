@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +23,41 @@ import (
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
+
+// shouldUse24HourFormat determines if 24-hour time format should be used
+// based on config and lazy system detection
+func shouldUse24HourFormat(config *opencode.Config, state *app.State) bool {
+	switch config.TimeFormat {
+	case "24h":
+		return true
+	case "12h":
+		return false
+	default:
+		// Lazy evaluation: detect and cache on first use
+		if state.DetectedTimeFormat24h == nil {
+			detected := detectSystemTimeFormat()
+			state.DetectedTimeFormat24h = &detected
+		}
+		return *state.DetectedTimeFormat24h
+	}
+}
+
+// detectSystemTimeFormat detects if the system prefers 24-hour format
+func detectSystemTimeFormat() bool {
+	// Only try detection on macOS
+	if runtime.GOOS == "darwin" {
+		cmd := exec.Command("date", "+%X")
+		output, err := cmd.Output()
+		if err != nil {
+			return false
+		}
+
+		sysTime := strings.TrimSpace(string(output))
+		// If system time contains AM/PM, it's 12-hour format
+		return !strings.Contains(sysTime, "AM") && !strings.Contains(sysTime, "PM")
+	}
+	return false // fallback to 12h on other platforms
+}
 
 type blockRenderer struct {
 	textColor       compat.AdaptiveColor
@@ -333,9 +370,14 @@ func renderText(
 		content = base.Width(width - 6).Render(wrappedText)
 	}
 
-	timestamp := ts.
-		Local().
-		Format("02 Jan 2006 03:04 PM")
+	var timeFormat string
+	if shouldUse24HourFormat(app.Config, app.State) {
+		timeFormat = "02 Jan 2006 15:04"
+	} else {
+		timeFormat = "02 Jan 2006 03:04 PM"
+	}
+
+	timestamp := ts.Local().Format(timeFormat)
 	if time.Now().Format("02 Jan 2006") == timestamp[:11] {
 		timestamp = timestamp[12:]
 	}
