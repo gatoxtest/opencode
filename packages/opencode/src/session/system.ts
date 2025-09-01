@@ -14,6 +14,7 @@ import PROMPT_ANTHROPIC_SPOOF from "./prompt/anthropic_spoof.txt"
 import PROMPT_SUMMARIZE from "./prompt/summarize.txt"
 import PROMPT_TITLE from "./prompt/title.txt"
 import PROMPT_COPILOT_GPT_5 from "./prompt/copilot-gpt-5.txt"
+import PROMPT_PERMISSIONS from "./prompt/permissions.txt"
 
 export namespace SystemPrompt {
   export function header(providerID: string) {
@@ -39,6 +40,7 @@ export namespace SystemPrompt {
         `  Is directory a git repo: ${app.git ? "yes" : "no"}`,
         `  Platform: ${process.platform}`,
         `  Today's date: ${new Date().toDateString()}`,
+        `  Permissions system: ${PROMPT_PERMISSIONS}`,
         `</env>`,
         `<project>`,
         `  ${
