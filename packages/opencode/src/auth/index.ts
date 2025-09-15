@@ -1,7 +1,6 @@
-import path from "path"
 import { Global } from "../global"
-import fs from "fs/promises"
 import { z } from "zod"
+import { secrets } from "bun"
 
 export namespace Auth {
   export const Oauth = z
@@ -31,33 +30,28 @@ export namespace Auth {
   export const Info = z.discriminatedUnion("type", [Oauth, Api, WellKnown]).openapi({ ref: "Auth" })
   export type Info = z.infer<typeof Info>
 
-  const filepath = path.join(Global.Path.data, "auth.json")
+  const keychainName = "auth"
 
-  export async function get(providerID: string) {
-    const file = Bun.file(filepath)
-    return file
-      .json()
-      .catch(() => ({}))
-      .then((x) => x[providerID] as Info | undefined)
+  export async function get(providerID: string): Promise<Info | undefined> {
+    const data = await all()
+    return data[providerID] as Info | undefined
   }
 
   export async function all(): Promise<Record<string, Info>> {
-    const file = Bun.file(filepath)
-    return file.json().catch(() => ({}))
+    const data = await secrets.get({ service: Global.keychainService, name: keychainName })
+    return JSON.parse(data ?? "{}")
   }
 
   export async function set(key: string, info: Info) {
-    const file = Bun.file(filepath)
+    Info.parse(info)
     const data = await all()
-    await Bun.write(file, JSON.stringify({ ...data, [key]: info }, null, 2))
-    await fs.chmod(file.name!, 0o600)
+    data[key] = info
+    await secrets.set({ service: Global.keychainService, name: keychainName, value: JSON.stringify(data) })
   }
 
   export async function remove(key: string) {
-    const file = Bun.file(filepath)
     const data = await all()
     delete data[key]
-    await Bun.write(file, JSON.stringify(data, null, 2))
-    await fs.chmod(file.name!, 0o600)
+    await secrets.set({ service: Global.keychainService, name: keychainName, value: JSON.stringify(data) })
   }
 }
