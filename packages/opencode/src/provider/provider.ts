@@ -51,7 +51,12 @@ export namespace Provider {
         async getModel(sdk: any, modelID: string) {
           return sdk.responses(modelID)
         },
-        options: {},
+        options: {
+          headers: {
+            //todo need to check if this is needed
+            originator: "codex_cli_rs",
+          },
+        },
       }
     },
     azure: async () => {
