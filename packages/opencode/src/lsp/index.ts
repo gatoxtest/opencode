@@ -6,6 +6,7 @@ import z from "zod/v4"
 import { Config } from "../config/config"
 import { spawn } from "child_process"
 import { Instance } from "../project/instance"
+import { VueIntegration } from "./vue"
 
 export namespace LSP {
   const log = Log.create({ service: "lsp" })
@@ -156,6 +157,12 @@ export namespace LSP {
       s.clients.push(client)
       result.push(client)
     }
+
+    // Set up Vue/TypeScript integration for .vue files
+    if (path.parse(file).ext === ".vue") {
+      await VueIntegration.setupVueTypeScriptBridge(s.clients, result, state)
+    }
+
     return result
   }
 
