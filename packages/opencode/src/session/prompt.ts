@@ -228,6 +228,17 @@ export namespace SessionPrompt {
       await using _ = defer(async () => {
         await processor.end()
       })
+      const providerKey = model.npm === "@ai-sdk/openai" ? "openai" : model.providerID
+      const filteredOptions = (() => {
+        if (!params.options) return undefined
+        if (providerKey !== "cerebras") return params.options
+        const items = Object.entries(params.options).filter(([key]) => key !== "options")
+        if (items.length === 0) return undefined
+        return Object.fromEntries(items)
+      })()
+      const providerOptions = filteredOptions
+        ? { [providerKey]: filteredOptions }
+        : undefined
       const stream = streamText({
         onError(error) {
           log.error("stream error", {
@@ -271,9 +282,7 @@ export namespace SessionPrompt {
           OUTPUT_TOKEN_MAX,
         ),
         abortSignal: abort.signal,
-        providerOptions: {
-          [model.npm === "@ai-sdk/openai" ? "openai" : model.providerID]: params.options,
-        },
+        providerOptions,
         stopWhen: stepCountIs(1),
         temperature: params.temperature,
         topP: params.topP,
