@@ -166,7 +166,7 @@ export namespace Session {
       },
     }
     log.info("created", result)
-    await Storage.write(["session", Instance.project.id, result.id], result)
+    await Storage.write(["session", "global", result.id], result)
     const cfg = await Config.get()
     if (!result.parentID && (Flag.OPENCODE_AUTO_SHARE || cfg.share === "auto"))
       share(result.id)
@@ -185,9 +185,24 @@ export namespace Session {
   }
 
   export const get = fn(Identifier.schema("session"), async (id) => {
-    const read = await Storage.read<Info>(["session", Instance.project.id, id])
-    return read as Info
-  })
+    try {
+      // 1. Try new global path
+      return await Storage.read<Info>(["session", "global", id]);
+    } catch (e) {
+      try {
+        // 2. Try old project-specific path
+        const session = await Storage.read<Info>(["session", Instance.project.id, id]);
+        // 3. Migrate if found
+        await Storage.write(["session", "global", id], session);
+        await Storage.remove(["session", Instance.project.id, id]);
+        log.info("Lazily migrated session to global store", { sessionID: id });
+        return session;
+      } catch (e2) {
+        // 4. Not found anywhere, re-throw original error
+        throw e;
+      }
+    }
+  });
 
   export const getShare = fn(Identifier.schema("session"), async (id) => {
     return Storage.read<ShareInfo>(["share", id])
@@ -229,15 +244,16 @@ export namespace Session {
   })
 
   export async function update(id: string, editor: (session: Info) => void) {
-    const project = Instance.project
-    const result = await Storage.update<Info>(["session", project.id, id], (draft) => {
-      editor(draft)
-      draft.time.updated = Date.now()
-    })
+    // Ensure session is migrated by calling get first, which handles the move.
+    await get(id);
+    const result = await Storage.update<Info>(["session", "global", id], (draft) => {
+      editor(draft);
+      draft.time.updated = Date.now();
+    });
     Bus.publish(Event.Updated, {
       info: result,
-    })
-    return result
+    });
+    return result;
   }
 
   export const messages = fn(Identifier.schema("session"), async (sessionID) => {
@@ -278,8 +294,31 @@ export namespace Session {
 
   export async function* list() {
     const project = Instance.project
-    for (const item of await Storage.list(["session", project.id])) {
-      yield Storage.read<Info>(item)
+    const seen = new Set<string>()
+
+    // 1. List from the new global path
+    try {
+      for (const item of await Storage.list(["session", "global"])) {
+        const session = await Storage.read<Info>(item)
+        if (session.directory === Instance.directory) {
+          seen.add(session.id)
+          yield session
+        }
+      }
+    } catch (e) {
+      /* global dir might not exist yet */
+    }
+
+    // 2. List from the old project-specific path (for backwards compatibility)
+    try {
+      for (const item of await Storage.list(["session", project.id])) {
+        const session = await Storage.read<Info>(item)
+        if (!seen.has(session.id) && session.directory === Instance.directory) {
+          yield session
+        }
+      }
+    } catch (e) {
+      /* project dir might not exist */
     }
   }
 
@@ -308,7 +347,17 @@ export namespace Session {
         }
         await Storage.remove(msg)
       }
-      await Storage.remove(["session", project.id, sessionID])
+      // Try removing from both new and old paths to be safe.
+      try {
+        await Storage.remove(["session", "global", sessionID]);
+      } catch (e) {
+        // Might not exist in global, try old path
+        try {
+          await Storage.remove(["session", project.id, sessionID]);
+        } catch (e2) {
+          log.warn("Could not remove session from any known location", { sessionID });
+        }
+      }
       Bus.publish(Event.Deleted, {
         info: session,
       })
