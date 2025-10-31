@@ -386,6 +386,7 @@ export namespace Config {
           bash: z.union([Permission, z.record(z.string(), Permission)]).optional(),
           webfetch: Permission.optional(),
         })
+        .catchall(Permission)
         .optional(),
     })
     .catchall(z.any())
@@ -709,6 +710,7 @@ export namespace Config {
           bash: z.union([Permission, z.record(z.string(), Permission)]).optional(),
           webfetch: Permission.optional(),
         })
+        .catchall(Permission)
         .optional(),
       tools: z.record(z.string(), z.boolean()).optional(),
       experimental: z

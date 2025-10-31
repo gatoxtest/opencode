@@ -16,11 +16,13 @@ export namespace Agent {
       builtIn: z.boolean(),
       topP: z.number().optional(),
       temperature: z.number().optional(),
-      permission: z.object({
-        edit: Config.Permission,
-        bash: z.record(z.string(), Config.Permission),
-        webfetch: Config.Permission.optional(),
-      }),
+      permission: z
+        .object({
+          edit: Config.Permission.optional(),
+          bash: z.union([Config.Permission, z.record(z.string(), Config.Permission)]).optional(),
+          webfetch: Config.Permission.optional(),
+        })
+        .catchall(z.union([Config.Permission, z.record(z.string(), Config.Permission)])),
       model: z
         .object({
           modelID: z.string(),
@@ -45,6 +47,7 @@ export namespace Agent {
         "*": "allow",
       },
       webfetch: "allow",
+      "*": "ask", // Default for all tools
     }
     const agentPermission = mergeAgentPermissions(defaultPermission, cfg.permission ?? {})
 
@@ -90,6 +93,7 @@ export namespace Agent {
           "*": "ask",
         },
         webfetch: "allow",
+        "*": "ask", // Default for all tools
       },
       cfg.permission ?? {},
     )
@@ -212,7 +216,11 @@ export namespace Agent {
   }
 }
 
-function mergeAgentPermissions(basePermission: any, overridePermission: any): Agent.Info["permission"] {
+function mergeAgentPermissions(
+  basePermission: Partial<Agent.Info["permission"]>,
+  overridePermission: Partial<Agent.Info["permission"]>,
+): Agent.Info["permission"] {
+  // Handle bash permission normalization
   if (typeof basePermission.bash === "string") {
     basePermission.bash = {
       "*": basePermission.bash,
@@ -223,7 +231,10 @@ function mergeAgentPermissions(basePermission: any, overridePermission: any): Ag
       "*": overridePermission.bash,
     }
   }
-  const merged = mergeDeep(basePermission ?? {}, overridePermission ?? {}) as any
+
+  const merged = mergeDeep(basePermission ?? {}, overridePermission ?? {})
+
+  // Handle bash merging
   let mergedBash
   if (merged.bash) {
     if (typeof merged.bash === "string") {
@@ -244,6 +255,10 @@ function mergeAgentPermissions(basePermission: any, overridePermission: any): Ag
     edit: merged.edit ?? "allow",
     webfetch: merged.webfetch ?? "allow",
     bash: mergedBash ?? { "*": "allow" },
+    // All other keys are tool permissions - they get merged automatically via mergeDeep
+    ...Object.fromEntries(
+      Object.entries(merged).filter(([key]) => !["edit", "webfetch", "bash"].includes(key))
+    ),
   }
 
   return result

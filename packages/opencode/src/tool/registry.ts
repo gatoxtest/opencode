@@ -18,6 +18,7 @@ import path from "path"
 import { type ToolDefinition } from "@opencode-ai/plugin"
 import z from "zod"
 import { Plugin } from "../plugin"
+import { Wildcard } from "../util/wildcard"
 
 export namespace ToolRegistry {
   export const state = Instance.state(async () => {
@@ -120,11 +121,34 @@ export namespace ToolRegistry {
       result["patch"] = false
       result["write"] = false
     }
-    if (agent.permission.bash["*"] === "deny" && Object.keys(agent.permission.bash).length === 1) {
+    if (typeof agent.permission.bash === "object" && 
+        agent.permission.bash["*"] === "deny" && 
+        Object.keys(agent.permission.bash).length === 1) {
+      result["bash"] = false
+    } else if (agent.permission.bash === "deny") {
       result["bash"] = false
     }
     if (agent.permission.webfetch === "deny") {
       result["webfetch"] = false
+    }
+    
+    // Check tool permissions for all tools (including MCP tools)
+    // Extract tool permissions from the flattened permission object
+    const toolPermissions = Object.fromEntries(
+      Object.entries(agent.permission).filter(
+        ([key]) => !["edit", "bash", "webfetch"].includes(key)
+      )
+    )
+    
+    // Get all available MCP tools
+    const mcpTools = await import("../mcp").then(m => m.MCP.tools()).catch(() => ({}))
+    
+    // Check each tool's permission using wildcard matching
+    for (const toolName of Object.keys(mcpTools)) {
+      const permission = Wildcard.all(toolName, toolPermissions)
+      if (permission === "deny") {
+        result[toolName] = false
+      }
     }
 
     return result
