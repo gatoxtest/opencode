@@ -1,7 +1,7 @@
 import type { BoxRenderable, TextareaRenderable, KeyEvent } from "@opentui/core"
 import fuzzysort from "fuzzysort"
 import { firstBy } from "remeda"
-import { createMemo, createResource, createEffect, onMount, For, Show } from "solid-js"
+import { createMemo, createResource, createEffect, onMount, For, Show, createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useSDK } from "@tui/context/sdk"
 import { useSync } from "@tui/context/sync"
@@ -9,6 +9,7 @@ import { useTheme } from "@tui/context/theme"
 import { SplitBorder } from "@tui/component/border"
 import { useCommandDialog } from "@tui/component/dialog-command"
 import type { PromptInfo } from "./history"
+import { debounce } from "@solid-primitives/scheduled"
 
 export type AutocompleteRef = {
   onInput: (value: string) => void
@@ -409,20 +410,35 @@ export function Autocomplete(props: {
     return 1
   })
 
+  const [debouncedState, _setDebouncedState] = createSignal({
+    options: options(),
+    height: height(),
+    selected: store.selected,
+  })
+  const setDebouncedState = debounce(_setDebouncedState, 10)
+
+  createEffect(() => {
+    setDebouncedState({
+      options: options(),
+      height: height(),
+      selected: store.selected,
+    })
+  })
+
   return (
     <box
       visible={store.visible !== false}
       position="absolute"
-      top={store.position.y - height()}
+      top={store.position.y - debouncedState().height}
       left={store.position.x}
       width={store.position.width}
       zIndex={100}
       {...SplitBorder}
       borderColor={theme.border}
     >
-      <box backgroundColor={theme.backgroundElement} height={height()}>
+      <box backgroundColor={theme.backgroundElement} height={debouncedState().height}>
         <For
-          each={options()}
+          each={debouncedState().options}
           fallback={
             <box paddingLeft={1} paddingRight={1}>
               <text>No matching items</text>
@@ -433,15 +449,15 @@ export function Autocomplete(props: {
             <box
               paddingLeft={1}
               paddingRight={1}
-              backgroundColor={index() === store.selected ? theme.primary : undefined}
+              backgroundColor={index() === debouncedState().selected ? theme.primary : undefined}
               flexDirection="row"
             >
-              <text fg={index() === store.selected ? theme.background : theme.text} flexShrink={0}>
+              <text fg={index() === debouncedState().selected ? theme.background : theme.text} flexShrink={0}>
                 {option.display}
               </text>
               <Show when={option.description}>
                 <text
-                  fg={index() === store.selected ? theme.background : theme.textMuted}
+                  fg={index() === debouncedState().selected ? theme.background : theme.textMuted}
                   wrapMode="none"
                 >
                   {option.description}
