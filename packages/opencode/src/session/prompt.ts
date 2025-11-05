@@ -52,6 +52,7 @@ import { ConfigMarkdown } from "../config/markdown"
 import { SessionSummary } from "./summary"
 import { Config } from "@/config/config"
 import { NamedError } from "@/util/error"
+import { parseTimeout } from "@/util/timeout"
 
 export namespace SessionPrompt {
   const log = Log.create({ service: "session.prompt" })
@@ -109,6 +110,7 @@ export namespace SessionPrompt {
     noReply: z.boolean().optional(),
     system: z.string().optional(),
     tools: z.record(z.string(), z.boolean()).optional(),
+    timeout: z.string().optional(),
     parts: z.array(
       z.discriminatedUnion("type", [
         MessageV2.TextPart.omit({
@@ -170,11 +172,19 @@ export namespace SessionPrompt {
         state().queued.set(input.sessionID, queue)
       })
     }
+
+    // Build runtime options
+    let runtimeOptions: Record<string, unknown> | undefined = undefined
+    if (input.timeout) {
+      runtimeOptions ??= {}
+      runtimeOptions.timeout = parseTimeout(input.timeout)
+    }
+
     const agent = await Agent.get(input.agent ?? "build")
     const model = await resolveModel({
       agent,
       model: input.model,
-    }).then((x) => Provider.getModel(x.providerID, x.modelID))
+    }).then((x) => Provider.getModel(x.providerID, x.modelID, runtimeOptions))
 
     using abort = lock(input.sessionID)
 
@@ -1568,6 +1578,7 @@ export namespace SessionPrompt {
     model: z.string().optional(),
     arguments: z.string(),
     command: z.string(),
+    timeout: z.string().optional(),
   })
   export type CommandInput = z.infer<typeof CommandInput>
   const bashRegex = /!`([^`]+)`/g

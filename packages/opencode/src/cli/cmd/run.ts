@@ -84,6 +84,10 @@ export const RunCommand = cmd({
         type: "string",
         describe: "title for the session (uses truncated prompt if no value provided)",
       })
+      .option("timeout", {
+        type: "string",
+        describe: "timeout for each AI request (e.g., '60s', '2m', '1h', '500ms', default: '5m')",
+      })
   },
   handler: async (args) => {
     let message = args.message.join(" ")
@@ -313,6 +317,7 @@ export const RunCommand = cmd({
             model: providerID + "/" + modelID,
             command: args.command,
             arguments: message,
+            timeout: args.timeout,
           })
         }
         return await SessionPrompt.prompt({
@@ -331,6 +336,7 @@ export const RunCommand = cmd({
               text: message,
             },
           ],
+          timeout: args.timeout,
         })
       })()
       if (errorMsg) process.exit(1)
