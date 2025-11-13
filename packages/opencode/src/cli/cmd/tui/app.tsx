@@ -99,48 +99,47 @@ export function tui(input: { url: string; args: Args; onExit?: () => Promise<voi
       resolve()
     }
 
-    render(
-      () => {
-        return (
-          <ErrorBoundary fallback={(error, reset) => <ErrorComponent error={error} reset={reset} onExit={onExit} />}>
-            <ArgsProvider {...input.args}>
-              <ExitProvider onExit={onExit}>
-                <KVProvider>
-                  <ToastProvider>
-                    <RouteProvider>
-                      <SDKProvider url={input.url}>
-                        <SyncProvider>
-                          <ThemeProvider mode={mode}>
-                            <LocalProvider>
-                              <KeybindProvider>
-                                <DialogProvider>
-                                  <CommandProvider>
-                                    <PromptHistoryProvider>
-                                      <App />
-                                    </PromptHistoryProvider>
-                                  </CommandProvider>
-                                </DialogProvider>
-                              </KeybindProvider>
-                            </LocalProvider>
-                          </ThemeProvider>
-                        </SyncProvider>
-                      </SDKProvider>
-                    </RouteProvider>
-                  </ToastProvider>
-                </KVProvider>
-              </ExitProvider>
-            </ArgsProvider>
-          </ErrorBoundary>
-        )
-      },
-      {
-        targetFps: 60,
-        gatherStats: false,
-        exitOnCtrlC: false,
-        useKittyKeyboard: true,
-      },
-    )
+    render(() => <Tui {...input} onExit={onExit} mode={mode} />, {
+      targetFps: 60,
+      gatherStats: false,
+      exitOnCtrlC: false,
+      useKittyKeyboard: true,
+    })
   })
+}
+
+export function Tui(props: { url: string; args: Args; onExit: () => Promise<void>; mode: "dark" | "light" }) {
+  return (
+    <ErrorBoundary fallback={(error, reset) => <ErrorComponent error={error} reset={reset} onExit={props.onExit} />}>
+      <ArgsProvider {...props.args}>
+        <ExitProvider onExit={props.onExit}>
+          <KVProvider>
+            <ToastProvider>
+              <RouteProvider>
+                <SDKProvider url={props.url}>
+                  <SyncProvider>
+                    <ThemeProvider mode={props.mode}>
+                      <LocalProvider>
+                        <KeybindProvider>
+                          <DialogProvider>
+                            <CommandProvider>
+                              <PromptHistoryProvider>
+                                <App />
+                              </PromptHistoryProvider>
+                            </CommandProvider>
+                          </DialogProvider>
+                        </KeybindProvider>
+                      </LocalProvider>
+                    </ThemeProvider>
+                  </SyncProvider>
+                </SDKProvider>
+              </RouteProvider>
+            </ToastProvider>
+          </KVProvider>
+        </ExitProvider>
+      </ArgsProvider>
+    </ErrorBoundary>
+  )
 }
 
 function App() {

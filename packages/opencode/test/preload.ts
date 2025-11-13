@@ -1,7 +1,8 @@
-import { Log } from "../src/util/log"
+import { ensureXdgDirs } from "./fixture/fixture"
 
-Log.init({
-  print: false,
-  dev: true,
-  level: "DEBUG",
-})
+// Make tests more deterministic
+process.env.USER = "test-user"
+process.env.TZ = "Etc/UTC"
+
+// Protect the user's real home
+await ensureXdgDirs()
