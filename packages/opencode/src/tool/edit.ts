@@ -17,6 +17,7 @@ import { Filesystem } from "../util/filesystem"
 import { Instance } from "../project/instance"
 import { Agent } from "../agent/agent"
 import { Snapshot } from "@/snapshot"
+import { calculateChangedLines } from "../format/diff-range"
 
 function normalizeLineEndings(text: string): string {
   return text.replaceAll("\r\n", "\n")
@@ -92,6 +93,8 @@ export const EditTool = Tool.define("edit", {
           })
         }
         await Bun.write(filePath, params.newString)
+
+        // For new file content, format the entire file
         await Bus.publish(File.Event.Edited, {
           file: filePath,
         })
@@ -124,8 +127,13 @@ export const EditTool = Tool.define("edit", {
       }
 
       await file.write(contentNew)
+
+      // Calculate changed line ranges for targeted formatting
+      const changedLines = calculateChangedLines(contentOld, contentNew)
+
       await Bus.publish(File.Event.Edited, {
         file: filePath,
+        changedLines,
       })
       contentNew = await file.text()
       diff = trimDiff(
