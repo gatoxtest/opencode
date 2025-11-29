@@ -13,7 +13,8 @@
     "./server": "./src/server.ts"
   },
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "devDependencies": {
     "@hey-api/openapi-ts": "0.81.0",
