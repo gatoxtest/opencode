@@ -139,7 +139,7 @@ export function Sidebar(props: { sessionID: string }) {
                   <text fg={theme.text}>{expanded.lsp ? "▼" : "▶"}</text>
                 </Show>
                 <text fg={theme.text}>
-                  <b>LSP</b>
+                  <b>LSP ({sync.data.lsp.length})</b>
                 </text>
               </box>
               <Show when={sync.data.lsp.length <= 2 || expanded.lsp}>
@@ -179,7 +179,7 @@ export function Sidebar(props: { sessionID: string }) {
                     <text fg={theme.text}>{expanded.todo ? "▼" : "▶"}</text>
                   </Show>
                   <text fg={theme.text}>
-                    <b>Todo</b>
+                    <b>Todo ({todo().length})</b>
                   </text>
                 </box>
                 <Show when={todo().length <= 2 || expanded.todo}>
@@ -204,7 +204,7 @@ export function Sidebar(props: { sessionID: string }) {
                     <text fg={theme.text}>{expanded.diff ? "▼" : "▶"}</text>
                   </Show>
                   <text fg={theme.text}>
-                    <b>Modified Files</b>
+                    <b>Modified Files ({diff().length})</b>
                   </text>
                 </box>
                 <Show when={diff().length <= 2 || expanded.diff}>
