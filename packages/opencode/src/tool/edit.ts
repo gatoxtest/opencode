@@ -17,7 +17,7 @@ import { Filesystem } from "../util/filesystem"
 import { Instance } from "../project/instance"
 import { Agent } from "../agent/agent"
 import { Snapshot } from "@/snapshot"
-import { calculateChangedRanges } from "../format/diff-range"
+import { calculateRanges } from "../format/diff-range"
 
 function normalizeLineEndings(text: string): string {
   return text.replaceAll("\r\n", "\n")
@@ -129,12 +129,11 @@ export const EditTool = Tool.define("edit", {
 
       await file.write(contentNew)
 
-      // Calculate changed ranges for targeted formatting
-      const changedRanges = calculateChangedRanges(contentOld, contentNew)
+      const ranges = calculateRanges(contentOld, contentNew)
 
       await Bus.publish(File.Event.Edited, {
         file: filePath,
-        changedRanges: changedRanges.map((range) => range.toJSON()),
+        changedRanges: ranges.map((r) => r.toJSON()),
       })
       contentNew = await file.text()
       diff = trimDiff(
