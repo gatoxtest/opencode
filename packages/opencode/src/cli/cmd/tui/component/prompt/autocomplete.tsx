@@ -11,6 +11,7 @@ import { useCommandDialog } from "@tui/component/dialog-command"
 import { useTerminalDimensions } from "@opentui/solid"
 import { Locale } from "@/util/locale"
 import type { PromptInfo } from "./history"
+import { SessionCompaction } from "../../../../../session/compaction"
 
 export type AutocompleteRef = {
   onInput: (value: string) => void
@@ -209,20 +210,34 @@ export function Autocomplete(props: {
   const commands = createMemo((): AutocompleteOption[] => {
     const results: AutocompleteOption[] = []
     const s = session()
-    for (const command of sync.data.command) {
-      results.push({
-        display: "/" + command.name,
-        description: command.description,
-        onSelect: () => {
-          const newText = "/" + command.name + " "
-          const cursor = props.input().logicalCursor
-          props.input().deleteRange(0, 0, cursor.row, cursor.col)
-          props.input().insertText(newText)
-          props.input().cursorOffset = Bun.stringWidth(newText)
-        },
-      })
+    for (const cmd of sync.data.command) {
+      if (cmd.compact) {
+        results.push({
+          display: "/" + cmd.name,
+          description: cmd.description ?? "compact the session",
+          onSelect: () => {
+            command.trigger("session.compact", {
+              commandName: cmd.name,
+              template: cmd.template,
+            })
+          },
+        })
+      } else {
+        results.push({
+          display: "/" + cmd.name,
+          description: cmd.description,
+          onSelect: () => {
+            const newText = "/" + cmd.name + " "
+            const cursor = props.input().logicalCursor
+            props.input().deleteRange(0, 0, cursor.row, cursor.col)
+            props.input().insertText(newText)
+            props.input().cursorOffset = Bun.stringWidth(newText)
+          },
+        })
+      }
     }
     if (s) {
+      const hasCompactCommand = sync.data.command.some((c) => c.name === "compact")
       results.push(
         {
           display: "/undo",
@@ -236,12 +251,20 @@ export function Autocomplete(props: {
           description: "redo the last message",
           onSelect: () => command.trigger("session.redo"),
         },
-        {
-          display: "/compact",
-          aliases: ["/summarize"],
-          description: "compact the session",
-          onSelect: () => command.trigger("session.compact"),
-        },
+        ...(!hasCompactCommand
+          ? [
+              {
+                display: "/compact",
+                aliases: ["/summarize"],
+                description: "compact the session",
+                onSelect: () =>
+                  command.trigger("session.compact", {
+                    commandName: "compact",
+                    template: SessionCompaction.DEFAULT_PROMPT,
+                  }),
+              },
+            ]
+          : []),
         {
           display: "/unshare",
           disabled: !s.share,

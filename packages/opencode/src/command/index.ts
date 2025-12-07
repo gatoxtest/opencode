@@ -1,12 +1,20 @@
 import z from "zod"
 import { Config } from "../config/config"
 import { Instance } from "../project/instance"
+import PROMPT_INITIALIZE from "./template/initialize.txt"
 import { Bus } from "../bus"
 import { Identifier } from "../id/id"
-import PROMPT_INITIALIZE from "./template/initialize.txt"
-import PROMPT_REVIEW from "./template/review.txt"
+import { SessionCompaction } from "../session/compaction"
 
 export namespace Command {
+  export const Default = {
+    INIT: "init",
+    COMPACT: "compact",
+  } as const
+
+  export const PROMPT_COMPACT =
+    "Provide a detailed but concise summary of our conversation above. Focus on information that would be helpful for continuing the conversation, including what we did, what we're doing, which files we're working on, and what we're going to do next."
+
   export const Event = {
     Executed: Bus.event(
       "command.executed",
@@ -27,33 +35,17 @@ export namespace Command {
       model: z.string().optional(),
       template: z.string(),
       subtask: z.boolean().optional(),
+      compact: z.boolean().optional(),
     })
     .meta({
       ref: "Command",
     })
   export type Info = z.infer<typeof Info>
 
-  export const Default = {
-    INIT: "init",
-    REVIEW: "review",
-  } as const
-
   const state = Instance.state(async () => {
     const cfg = await Config.get()
 
-    const result: Record<string, Info> = {
-      [Default.INIT]: {
-        name: Default.INIT,
-        description: "create/update AGENTS.md",
-        template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
-      },
-      [Default.REVIEW]: {
-        name: Default.REVIEW,
-        description: "review changes [commit|branch|pr], defaults to uncommitted",
-        template: PROMPT_REVIEW.replace("${path}", Instance.worktree),
-        subtask: true,
-      },
-    }
+    const result: Record<string, Info> = {}
 
     for (const [name, command] of Object.entries(cfg.command ?? {})) {
       result[name] = {
@@ -63,6 +55,24 @@ export namespace Command {
         description: command.description,
         template: command.template,
         subtask: command.subtask,
+        compact: command.compact,
+      }
+    }
+
+    if (result[Default.INIT] === undefined) {
+      result[Default.INIT] = {
+        name: Default.INIT,
+        description: "create/update AGENTS.md",
+        template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
+      }
+    }
+
+    if (result[Default.COMPACT] === undefined) {
+      result[Default.COMPACT] = {
+        name: Default.COMPACT,
+        description: "summarize session for compaction",
+        template: SessionCompaction.DEFAULT_PROMPT,
+        compact: true,
       }
     }
 

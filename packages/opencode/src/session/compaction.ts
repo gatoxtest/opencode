@@ -20,6 +20,9 @@ import { mergeDeep, pipe } from "remeda"
 export namespace SessionCompaction {
   const log = Log.create({ service: "session.compaction" })
 
+  export const DEFAULT_PROMPT =
+    "Provide a detailed but concise summary of our conversation above. Focus on information that would be helpful for continuing the conversation, including what we did, what we're doing, which files we're working on, and what we're going to do next."
+
   export const Event = {
     Compacted: Bus.event(
       "session.compacted",

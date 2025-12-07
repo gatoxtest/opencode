@@ -956,6 +956,7 @@ export namespace Server {
           z.object({
             providerID: z.string(),
             modelID: z.string(),
+            prompt: z.string().optional(),
           }),
         ),
         async (c) => {

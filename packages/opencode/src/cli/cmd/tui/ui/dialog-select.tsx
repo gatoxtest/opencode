@@ -36,7 +36,7 @@ export interface DialogSelectOption<T = any> {
   category?: string
   disabled?: boolean
   bg?: RGBA
-  onSelect?: (ctx: DialogContext, trigger?: "prompt") => void
+  onSelect?: (ctx: DialogContext, trigger?: "prompt", data?: any) => void
 }
 
 export type DialogSelectRef<T> = {
