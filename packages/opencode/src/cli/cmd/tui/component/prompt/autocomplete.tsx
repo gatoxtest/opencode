@@ -11,7 +11,6 @@ import { useCommandDialog } from "@tui/component/dialog-command"
 import { useTerminalDimensions } from "@opentui/solid"
 import { Locale } from "@/util/locale"
 import type { PromptInfo } from "./history"
-import { SessionCompaction } from "../../../../../session/compaction"
 
 export type AutocompleteRef = {
   onInput: (value: string) => void
@@ -237,7 +236,6 @@ export function Autocomplete(props: {
       }
     }
     if (s) {
-      const hasCompactCommand = sync.data.command.some((c) => c.name === "compact")
       results.push(
         {
           display: "/undo",
@@ -251,20 +249,6 @@ export function Autocomplete(props: {
           description: "redo the last message",
           onSelect: () => command.trigger("session.redo"),
         },
-        ...(!hasCompactCommand
-          ? [
-              {
-                display: "/compact",
-                aliases: ["/summarize"],
-                description: "compact the session",
-                onSelect: () =>
-                  command.trigger("session.compact", {
-                    commandName: "compact",
-                    template: SessionCompaction.DEFAULT_PROMPT,
-                  }),
-              },
-            ]
-          : []),
         {
           display: "/unshare",
           disabled: !s.share,

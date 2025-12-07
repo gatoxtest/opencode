@@ -608,7 +608,6 @@ export namespace Config {
             .optional(),
           chatMaxRetries: z.number().optional().describe("Number of retries for chat completions on failure"),
           disable_paste_summary: z.boolean().optional(),
-          autoCompactCommand: z.string().optional().default("compact").describe("Command to use for auto-compaction"),
         })
         .optional(),
     })

@@ -12,9 +12,6 @@ export namespace Command {
     COMPACT: "compact",
   } as const
 
-  export const PROMPT_COMPACT =
-    "Provide a detailed but concise summary of our conversation above. Focus on information that would be helpful for continuing the conversation, including what we did, what we're doing, which files we're working on, and what we're going to do next."
-
   export const Event = {
     Executed: Bus.event(
       "command.executed",
@@ -47,6 +44,21 @@ export namespace Command {
 
     const result: Record<string, Info> = {}
 
+    // Register defaults first
+    result[Default.INIT] = {
+      name: Default.INIT,
+      description: "create/update AGENTS.md",
+      template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
+    }
+
+    result[Default.COMPACT] = {
+      name: Default.COMPACT,
+      description: "summarize session for compaction",
+      template: SessionCompaction.DEFAULT_PROMPT,
+      compact: true,
+    }
+
+    // User commands override defaults
     for (const [name, command] of Object.entries(cfg.command ?? {})) {
       result[name] = {
         name,
@@ -56,23 +68,6 @@ export namespace Command {
         template: command.template,
         subtask: command.subtask,
         compact: command.compact,
-      }
-    }
-
-    if (result[Default.INIT] === undefined) {
-      result[Default.INIT] = {
-        name: Default.INIT,
-        description: "create/update AGENTS.md",
-        template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
-      }
-    }
-
-    if (result[Default.COMPACT] === undefined) {
-      result[Default.COMPACT] = {
-        name: Default.COMPACT,
-        description: "summarize session for compaction",
-        template: SessionCompaction.DEFAULT_PROMPT,
-        compact: true,
       }
     }
 

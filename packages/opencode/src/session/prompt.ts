@@ -414,6 +414,7 @@ export namespace SessionPrompt {
           },
           sessionID,
           auto: task.auto,
+          prompt: task.prompt,
         })
         if (result === "stop") break
         continue

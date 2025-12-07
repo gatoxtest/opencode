@@ -979,6 +979,7 @@ export namespace Server {
               modelID: body.modelID,
             },
             auto: false,
+            prompt: body.prompt,
           })
           await SessionPrompt.loop(id)
           return c.json(true)
