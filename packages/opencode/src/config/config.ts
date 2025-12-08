@@ -582,6 +582,10 @@ export namespace Config {
         .string()
         .optional()
         .describe("Custom username to display in conversations instead of system username"),
+      auto_compact_command: z
+        .string()
+        .optional()
+        .describe("Command to use for automatic compaction when context limit is reached. Defaults to 'compact'"),
       mode: z
         .object({
           build: Agent.optional(),

@@ -429,7 +429,17 @@ export namespace SessionPrompt {
         lastFinished.summary !== true &&
         SessionCompaction.isOverflow({ tokens: lastFinished.tokens, model })
       ) {
-        const compactCommand = await Command.get(Command.Default.COMPACT)
+        const cfg = await Config.get()
+        const compactCommandName = cfg.auto_compact_command ?? "compact"
+        const compactCommand = await Command.get(compactCommandName)
+
+        if (!compactCommand) {
+          throw new Error(
+            `Auto-compaction command "${compactCommandName}" not found. ` +
+              `Please ensure the command exists or update the "auto_compact_command" config setting.`,
+          )
+        }
+
         await SessionCompaction.create({
           sessionID,
           agent: lastUser.agent,
