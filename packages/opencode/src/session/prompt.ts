@@ -434,10 +434,14 @@ export namespace SessionPrompt {
         const compactCommand = await Command.get(compactCommandName)
 
         if (!compactCommand) {
-          throw new Error(
+          const errorMsg =
             `Auto-compaction command "${compactCommandName}" not found. ` +
-              `Please ensure the command exists or update the "auto_compact_command" config setting.`,
-          )
+            `Please ensure the command exists or update the "auto_compact_command" config setting.`
+          log.error("auto-compaction command not found", {
+            compactCommandName,
+            auto_compact_command: cfg.auto_compact_command,
+          })
+          throw new Error(errorMsg)
         }
 
         await SessionCompaction.create({
