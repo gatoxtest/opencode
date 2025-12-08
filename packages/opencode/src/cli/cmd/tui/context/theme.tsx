@@ -34,6 +34,7 @@ import { useRenderer } from "@opentui/solid"
 import { createStore, produce } from "solid-js/store"
 import { Global } from "@/global"
 import { Filesystem } from "@/util/filesystem"
+import { z } from "zod"
 
 type ThemeColors = {
   primary: RGBA
@@ -111,20 +112,118 @@ export function selectedForeground(theme: Theme): RGBA {
   return theme.background
 }
 
-type HexColor = `#${string}`
-type RefName = string
-type Variant = {
-  dark: HexColor | RefName
-  light: HexColor | RefName
-}
-type ColorValue = HexColor | RefName | Variant | RGBA
+// Zod schemas for color values
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{3,8}$/, "Invalid hex color")
+const SpecialColorSchema = z.enum(["transparent", "none"])
+const AnsiColorSchema = z.number().int().min(0).max(255)
+const RefNameSchema = z.string()
+
+// Base color value (without variant) - order matters for union parsing
+const BaseColorValueSchema = z.union([HexColorSchema, SpecialColorSchema, AnsiColorSchema, RefNameSchema])
+
+// Variant with dark/light modes
+const VariantSchema = z.object({
+  dark: BaseColorValueSchema,
+  light: BaseColorValueSchema,
+})
+
+// Full color value - check variant first since it's an object
+const ColorValueSchema = z.union([VariantSchema, BaseColorValueSchema])
+
+// Defs schema - map of color definitions
+const DefsSchema = z.record(z.string(), ColorValueSchema)
+
+// All theme color keys - missing keys will default to "none" (transparent)
+const themeColorKeys = [
+  "primary",
+  "secondary",
+  "accent",
+  "error",
+  "warning",
+  "success",
+  "info",
+  "text",
+  "textMuted",
+  "selectedListItemText",
+  "background",
+  "backgroundPanel",
+  "backgroundElement",
+  "backgroundMenu",
+  "border",
+  "borderActive",
+  "borderSubtle",
+  "diffAdded",
+  "diffRemoved",
+  "diffContext",
+  "diffHunkHeader",
+  "diffHighlightAdded",
+  "diffHighlightRemoved",
+  "diffAddedBg",
+  "diffRemovedBg",
+  "diffContextBg",
+  "diffLineNumber",
+  "diffAddedLineNumberBg",
+  "diffRemovedLineNumberBg",
+  "markdownText",
+  "markdownHeading",
+  "markdownLink",
+  "markdownLinkText",
+  "markdownCode",
+  "markdownBlockQuote",
+  "markdownEmph",
+  "markdownStrong",
+  "markdownHorizontalRule",
+  "markdownListItem",
+  "markdownListEnumeration",
+  "markdownImage",
+  "markdownImageText",
+  "markdownCodeBlock",
+  "syntaxComment",
+  "syntaxKeyword",
+  "syntaxFunction",
+  "syntaxVariable",
+  "syntaxString",
+  "syntaxNumber",
+  "syntaxType",
+  "syntaxOperator",
+  "syntaxPunctuation",
+] as const
+
+// All valid theme keys
+const validThemeKeys: Set<string> = new Set(themeColorKeys)
+
+// Theme colors schema - all keys optional, but no extra keys allowed
+const ThemeColorsSchema = z
+  .record(z.string(), ColorValueSchema)
+  .superRefine((obj, ctx) => {
+    for (const key of Object.keys(obj)) {
+      if (!validThemeKeys.has(key)) {
+        ctx.addIssue({
+          code: "invalid_key",
+          origin: "record",
+          issues: [],
+          message: `Unknown color key "${key}"`,
+          path: [key],
+        })
+      }
+    }
+  })
+
+// Full theme JSON schema
+const ThemeJsonSchema = z.object({
+  $schema: z.string().optional(),
+  defs: DefsSchema.optional(),
+  theme: ThemeColorsSchema,
+})
+
+// Type aliases - use manual types for better compatibility with JSON imports
+// ColorValue can include RGBA after normalization (when ANSI codes are resolved)
+type Variant = { dark: string | number | RGBA; light: string | number | RGBA }
+type ColorValue = string | number | Variant | RGBA
 type ThemeJson = {
   $schema?: string
-  defs?: Record<string, HexColor | RefName>
-  theme: Omit<Record<keyof ThemeColors, ColorValue>, "selectedListItemText" | "backgroundMenu"> & {
-    selectedListItemText?: ColorValue
-    backgroundMenu?: ColorValue
-  }
+  defs?: Record<string, ColorValue>
+  theme: Record<string, ColorValue>
 }
 
 export const DEFAULT_THEMES: Record<string, ThemeJson> = {
@@ -156,53 +255,191 @@ export const DEFAULT_THEMES: Record<string, ThemeJson> = {
   zenburn,
 }
 
-function resolveTheme(theme: ThemeJson, mode: "dark" | "light") {
+function isAnsiColor(value: ColorValue): boolean {
+  if (typeof value === "number") return true
+  
+  if (typeof value === "object" && "dark" in value && "light" in value) {
+    return typeof value.dark === "number" || typeof value.light === "number"
+  }
+  
+  return false
+}
+
+function usesAnsiColors(theme: ThemeJson): boolean {
+  // Check defs
+  if (theme.defs && Object.values(theme.defs).some(isAnsiColor)) {
+    return true
+  }
+  
+  // Check theme colors
+  return Object.values(theme.theme).some(value => value && isAnsiColor(value))
+}
+
+function parseThemeJson(json: unknown, themeName: string): ThemeJson | { error: string } {
+  const result = ThemeJsonSchema.safeParse(json)
+  if (!result.success) {
+    const issue = result.error.issues[0]
+    const path = issue?.path.join(".") || "unknown"
+    return { error: `Theme "${themeName}.json" is invalid at "${path}": ${issue?.message}` }
+  }
+  return result.data
+}
+
+function normalizeColorValue(
+  value: ColorValue,
+  palette: string[],
+  defs: Record<string, ColorValue>,
+  themeColors: Record<string, ColorValue>,
+  themeName: string,
+): ColorValue | { error: string } {
+  // Already normalized
+  if (value instanceof RGBA) {
+    return value
+  }
+
+  // Handle variant objects by recursing on each mode
+  if (typeof value === "object" && "dark" in value && "light" in value) {
+    const dark = normalizeColorValue(value.dark, palette, defs, themeColors, themeName)
+    if (typeof dark === "object" && "error" in dark) return dark
+    
+    const light = normalizeColorValue(value.light, palette, defs, themeColors, themeName)
+    if (typeof light === "object" && "error" in light) return light
+    
+    return { dark: dark as string | RGBA, light: light as string | RGBA }
+  }
+
+  // Handle string values (hex, special colors, or references)
+  if (typeof value === "string") {
+    // Pass through hex and special colors
+    if (value.startsWith("#") || value === "transparent" || value === "none") {
+      return value
+    }
+
+    // Validate references exist
+    if (value in defs || value in themeColors) {
+      return value
+    }
+
+    return { error: `Theme "${themeName}.json" has an invalid color reference: "${value}"` }
+  }
+
+  // Handle ANSI color codes
+  if (typeof value === "number") {
+    const ansiColor = palette[value] ? RGBA.fromHex(palette[value]) : ansiToRgba(value)
+    if (!ansiColor || ansiColor.a === 0) {
+      return { error: `Theme "${themeName}.json" has an invalid ANSI color reference: "${value}"` }
+    }
+    return ansiColor
+  }
+
+  // Shouldn't reach here
+  return value
+}
+
+function normalizeTheme(theme: ThemeJson, palette: string[], themeName: string): ThemeJson | { error: string } {
   const defs = theme.defs ?? {}
-  function resolveColor(c: ColorValue): RGBA {
-    if (c instanceof RGBA) return c
-    if (typeof c === "string") {
-      if (c === "transparent" || c === "none") return RGBA.fromInts(0, 0, 0, 0)
+  const themeColors = theme.theme
 
-      if (c.startsWith("#")) return RGBA.fromHex(c)
+  const normalizedDefs: Record<string, ColorValue> = {}
+  const normalizedTheme: Record<string, ColorValue> = {}
 
-      if (defs[c] != null) {
-        return resolveColor(defs[c])
-      } else if (theme.theme[c as keyof ThemeColors] !== undefined) {
-        return resolveColor(theme.theme[c as keyof ThemeColors]!)
-      } else {
-        throw new Error(`Color reference "${c}" not found in defs or theme`)
-      }
+  // Normalize defs
+  for (const [key, value] of Object.entries(defs)) {
+    const result = normalizeColorValue(value, palette, defs, themeColors, themeName)
+    if (typeof result === "object" && "error" in result) return result
+    normalizedDefs[key] = result
+  }
+
+  // Normalize theme colors
+  for (const [key, value] of Object.entries(themeColors)) {
+    if (value === undefined) continue
+    const result = normalizeColorValue(value, palette, normalizedDefs, themeColors, themeName)
+    if (typeof result === "object" && "error" in result) return result
+    normalizedTheme[key] = result
+  }
+
+  return {
+    ...theme,
+    defs: Object.keys(normalizedDefs).length > 0 ? normalizedDefs : undefined,
+    theme: normalizedTheme,
+  }
+}
+
+function resolveColor(
+  value: ColorValue,
+  mode: "dark" | "light",
+  defs: Record<string, ColorValue>,
+  themeColors: Record<string, ColorValue | undefined>,
+  themeName: string,
+): RGBA | { error: string } {
+  // Already resolved
+  if (value instanceof RGBA) {
+    return value
+  }
+
+  // Handle variant objects by recursing with the mode-specific value
+  if (typeof value === "object" && "dark" in value && "light" in value) {
+    return resolveColor(value[mode], mode, defs, themeColors, themeName)
+  }
+
+  // Handle string values
+  if (typeof value === "string") {
+    // Special color keywords
+    if (value === "transparent" || value === "none") {
+      return RGBA.fromInts(0, 0, 0, 0)
     }
-    if (typeof c === "number") {
-      return ansiToRgba(c)
+
+    // Hex colors
+    if (value.startsWith("#")) {
+      return RGBA.fromHex(value)
     }
-    return resolveColor(c[mode])
+
+    // Reference resolution - check defs first, then themeColors
+    const referenced = defs[value] ?? themeColors[value]
+    if (referenced !== undefined) {
+      return resolveColor(referenced, mode, defs, themeColors, themeName)
+    }
+
+    return { error: `Theme "${themeName}.json" has an invalid color reference: "${value}"` }
   }
 
-  const resolved = Object.fromEntries(
-    Object.entries(theme.theme)
-      .filter(([key]) => key !== "selectedListItemText" && key !== "backgroundMenu")
-      .map(([key, value]) => {
-        return [key, resolveColor(value)]
-      }),
-  ) as Partial<ThemeColors>
-
-  // Handle selectedListItemText separately since it's optional
-  const hasSelectedListItemText = theme.theme.selectedListItemText !== undefined
-  if (hasSelectedListItemText) {
-    resolved.selectedListItemText = resolveColor(theme.theme.selectedListItemText!)
-  } else {
-    // Backward compatibility: if selectedListItemText is not defined, use background color
-    // This preserves the current behavior for all existing themes
-    resolved.selectedListItemText = resolved.background
+  // Handle number values (ANSI codes - shouldn't happen after normalization)
+  if (typeof value === "number") {
+    return ansiToRgba(value)
   }
 
-  // Handle backgroundMenu - optional with fallback to backgroundElement
-  if (theme.theme.backgroundMenu !== undefined) {
-    resolved.backgroundMenu = resolveColor(theme.theme.backgroundMenu)
-  } else {
-    resolved.backgroundMenu = resolved.backgroundElement
+  // Fallback for unexpected types
+  return { error: `Theme "${themeName}.json" has an invalid color value "${value}"` }
+}
+
+function resolveTheme(theme: ThemeJson, mode: "dark" | "light", themeName: string) {
+  const defs = theme.defs ?? {}
+  const themeColors = theme.theme as Record<string, ColorValue | undefined>
+  const transparent = RGBA.fromInts(0, 0, 0, 0)
+
+  // Helper to resolve a color value or return transparent
+  const resolveOrTransparent = (value: ColorValue | undefined): RGBA => {
+    if (value === undefined) return transparent
+    const result = resolveColor(value, mode, defs, themeColors, themeName)
+    return result instanceof RGBA ? result : transparent
   }
+
+  // Resolve all standard color keys, defaulting to transparent if missing
+  const resolved: Partial<ThemeColors> = {}
+  for (const key of themeColorKeys) {
+    resolved[key] = resolveOrTransparent(themeColors[key])
+  }
+
+  // Handle selectedListItemText with backward compatibility
+  const hasSelectedListItemText = themeColors.selectedListItemText !== undefined
+  resolved.selectedListItemText = hasSelectedListItemText
+    ? resolveOrTransparent(themeColors.selectedListItemText)
+    : resolved.background!
+
+  // Handle backgroundMenu with fallback to backgroundElement
+  resolved.backgroundMenu = themeColors.backgroundMenu !== undefined
+    ? resolveOrTransparent(themeColors.backgroundMenu)
+    : resolved.backgroundElement!
 
   return {
     ...resolved,
@@ -265,19 +502,46 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       mode: kv.get("theme_mode", props.mode),
       active: (sync.data.config.theme ?? kv.get("theme", "opencode")) as string,
       ready: false,
-    })
-
-    createEffect(async () => {
-      const custom = await getCustomThemes()
-      setStore(
-        produce((draft) => {
-          Object.assign(draft.themes, custom)
-          draft.ready = true
-        }),
-      )
+      customThemeError: undefined as string | undefined,
     })
 
     const renderer = useRenderer()
+
+    createEffect(async () => {
+        const { themes: customThemes, errors } = await getCustomThemes()
+
+        const normalizedCustom: Record<string, ThemeJson> = {}
+        for (const [name, theme] of Object.entries(customThemes)) {
+
+          // Get palette from renderer if theme uses ANSI colors
+          const palette: string[] = usesAnsiColors(theme) ? 
+            await renderer.getPalette({ size: 256 }).then((colors) => colors.palette.filter((x) => x !== null)) 
+            : [] // If theme doesn't use ANSI colors, use empty palette
+
+          const normalized = normalizeTheme(theme, palette, name)
+          if ("error" in normalized) {
+            errors.push(normalized.error)
+            continue
+          }
+          normalizedCustom[name] = normalized
+        }
+
+        // If active theme failed to load, fall back to opencode
+        const activeTheme = store.active
+        if (activeTheme !== "opencode" && !(activeTheme in DEFAULT_THEMES) && !(activeTheme in normalizedCustom)) {
+          setStore("active", "opencode")
+          kv.set("theme", "opencode")
+        }
+
+        setStore(
+          produce((draft) => {
+            Object.assign(draft.themes, normalizedCustom)
+            draft.ready = true
+            draft.customThemeError = errors[0] // Only show the first error
+          }),
+        )
+    })
+    
     renderer
       .getPalette({
         size: 16,
@@ -288,7 +552,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       })
 
     const values = createMemo(() => {
-      return resolveTheme(store.themes[store.active] ?? store.themes.opencode, store.mode)
+      return resolveTheme(store.themes[store.active] ?? store.themes.opencode, store.mode, store.active)
     })
 
     const syntax = createMemo(() => generateSyntax(values()))
@@ -323,12 +587,20 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       get ready() {
         return store.ready
       },
+      get customThemeError() {
+        return store.customThemeError
+      },
     }
   },
 })
 
+type CustomThemesResult = {
+  themes: Record<string, ThemeJson>
+  errors: string[]
+}
+
 const CUSTOM_THEME_GLOB = new Bun.Glob("themes/*.json")
-async function getCustomThemes() {
+async function getCustomThemes(): Promise<CustomThemesResult> {
   const directories = [
     Global.Path.config,
     ...(await Array.fromAsync(
@@ -339,7 +611,9 @@ async function getCustomThemes() {
     )),
   ]
 
-  const result: Record<string, ThemeJson> = {}
+  const themes: Record<string, ThemeJson> = {}
+  const errors: string[] = []
+
   for (const dir of directories) {
     for await (const item of CUSTOM_THEME_GLOB.scan({
       absolute: true,
@@ -348,32 +622,39 @@ async function getCustomThemes() {
       cwd: dir,
     })) {
       const name = path.basename(item, ".json")
-      result[name] = await Bun.file(item).json()
+      const json = await Bun.file(item).json()
+      const parsed = parseThemeJson(json, name)
+      if ("error" in parsed) {
+        errors.push(parsed.error)
+        continue
+      }
+      themes[name] = parsed
     }
   }
-  return result
+  return { themes, errors }
 }
+
 
 function generateSystem(colors: TerminalColors, mode: "dark" | "light"): ThemeJson {
   const bg = RGBA.fromHex(colors.defaultBackground ?? colors.palette[0]!)
-  const fg = RGBA.fromHex(colors.defaultForeground ?? colors.palette[7]!)
-  const palette = colors.palette.filter((x) => x !== null).map((x) => RGBA.fromHex(x))
+  const fg = colors.defaultForeground ?? colors.palette[7]!
+  const palette = colors.palette.filter((x: string | null) => x !== null)
   const isDark = mode == "dark"
 
   // Generate gray scale based on terminal background
   const grays = generateGrayScale(bg, isDark)
   const textMuted = generateMutedTextColor(bg, isDark)
 
-  // ANSI color references
+  // ANSI color references (use raw hex from palette)
   const ansiColors = {
-    black: palette[0],
-    red: palette[1],
-    green: palette[2],
-    yellow: palette[3],
-    blue: palette[4],
-    magenta: palette[5],
-    cyan: palette[6],
-    white: palette[7],
+    black: palette[0]!,
+    red: palette[1]!,
+    green: palette[2]!,
+    yellow: palette[3]!,
+    blue: palette[4]!,
+    magenta: palette[5]!,
+    cyan: palette[6]!,
+    white: palette[7]!,
   }
 
   return {
@@ -1059,3 +1340,4 @@ function getSyntaxRules(theme: Theme) {
     },
   ]
 }
+
