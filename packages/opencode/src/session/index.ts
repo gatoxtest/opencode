@@ -2,6 +2,7 @@ import { Decimal } from "decimal.js"
 import z from "zod"
 import { type LanguageModelUsage, type ProviderMetadata } from "ai"
 import { Bus } from "../bus"
+import { Filesystem } from "../util/filesystem"
 import { Config } from "../config/config"
 import { Flag } from "../flag/flag"
 import { Identifier } from "../id/id"
@@ -127,6 +128,14 @@ export namespace Session {
       })
       .optional(),
     async (input) => {
+      try {
+        const stat = await Bun.file(Instance.directory).stat()
+        if (!stat.isDirectory) throw new Error("Path is not a directory")
+      } catch {
+        throw new Error("Directory does not exist")
+      }
+      if (Instance.project.id !== "global" && !Filesystem.contains(Instance.worktree, Instance.directory))
+        throw new Error("Directory outside project")
       return createNext({
         parentID: input?.parentID,
         directory: Instance.directory,
@@ -208,8 +217,14 @@ export namespace Session {
   }
 
   export const get = fn(Identifier.schema("session"), async (id) => {
-    const read = await Storage.read<Info>(["session", Instance.project.id, id])
-    return read as Info
+    const projects = [Instance.project.id, "global"]
+    for (const projectID of projects) {
+      try {
+        const read = await Storage.read<Info>(["session", projectID, id])
+        return read as Info
+      } catch {}
+    }
+    throw new Error(`Session ${id} not found`)
   })
 
   export const getShare = fn(Identifier.schema("session"), async (id) => {
