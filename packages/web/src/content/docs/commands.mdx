@@ -321,7 +321,7 @@ Compaction can happen in two ways:
 - **Manual** - User explicitly runs a compaction command (like `/compact`)
 - **Automatic** - OpenCode triggers compaction when the session reaches a token limit threshold
 
-By default, the built-in `/compact` command is used for both manual and automatic compaction.
+By default, auto-compaction calls the `/compact` command. To change this, see: [`auto_compact_command`](/docs/config#compaction)
 
 To customize compaction:
 
