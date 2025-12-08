@@ -327,7 +327,6 @@ To customize compaction:
 
 1. **Override the built-in command** - Create a custom `/compact` command using the patterns described above
 2. **Create a new compact command** - Mark any command with `compact: true` and configure [`auto_compact_command`](/docs/config#compaction) to specify which command is used for automatic compaction
-3. **Use command templates** - Compact commands support arguments (`$ARGUMENTS`), shell output (`` !`command` ``), and file references (`@file`)
 
 The command body will be used as the summary prompt.
 
