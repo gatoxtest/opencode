@@ -303,12 +303,22 @@ export function Session() {
       value: "session.compact",
       keybind: "session_compact",
       category: "Session",
-      onSelect: (dialog, source, data) => {
+      onSelect: async (dialog, source, data) => {
         const selectedModel = local.model.current()
         if (!selectedModel) {
           toast.show({
             variant: "warning",
             message: "Connect a provider to summarize this session",
+            duration: 3000,
+          })
+          return
+        }
+        // If no template provided (e.g., via keybind), use the default /compact command
+        const prompt = data?.template ?? sync.data.command.find((c) => c.name === "compact")?.template
+        if (!prompt) {
+          toast.show({
+            variant: "warning",
+            message: "No compact command configured",
             duration: 3000,
           })
           return
@@ -320,7 +330,7 @@ export function Session() {
           body: {
             modelID: selectedModel.modelID,
             providerID: selectedModel.providerID,
-            prompt: data?.template,
+            prompt,
           },
         })
         dialog.clear()

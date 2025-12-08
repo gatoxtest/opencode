@@ -99,7 +99,7 @@ export namespace SessionCompaction {
     agent: string
     abort: AbortSignal
     auto: boolean
-    prompt?: string
+    prompt: string
   }) {
     const cfg = await Config.get()
     const model = await Provider.getModel(input.model.providerID, input.model.modelID)
@@ -178,9 +178,7 @@ export namespace SessionCompaction {
           content: [
             {
               type: "text",
-              text:
-                input.prompt ??
-                "Summarize our conversation above. This summary will be the only context available when the conversation continues, so preserve critical information including: what was accomplished, current work in progress, files involved, next steps, and any key user requests or constraints. Be concise but detailed enough that work can continue seamlessly.",
+              text: input.prompt,
             },
           ],
         },
@@ -239,7 +237,7 @@ export namespace SessionCompaction {
         modelID: z.string(),
       }),
       auto: z.boolean(),
-      prompt: z.string().optional(),
+      prompt: z.string(),
     }),
     async (input) => {
       const msg = await Session.updateMessage({

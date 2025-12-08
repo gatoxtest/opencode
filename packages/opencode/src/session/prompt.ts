@@ -403,6 +403,9 @@ export namespace SessionPrompt {
 
       // pending compaction
       if (task?.type === "compaction") {
+        if (!task.prompt) {
+          throw new Error("Compaction task missing required prompt")
+        }
         const result = await SessionCompaction.process({
           messages: msgs,
           parentID: lastUser.id,
@@ -426,11 +429,13 @@ export namespace SessionPrompt {
         lastFinished.summary !== true &&
         SessionCompaction.isOverflow({ tokens: lastFinished.tokens, model })
       ) {
+        const compactCommand = await Command.get(Command.Default.COMPACT)
         await SessionCompaction.create({
           sessionID,
           agent: lastUser.agent,
           model: lastUser.model,
           auto: true,
+          prompt: compactCommand.template,
         })
         continue
       }
