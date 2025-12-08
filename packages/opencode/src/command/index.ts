@@ -2,9 +2,9 @@ import z from "zod"
 import { Config } from "../config/config"
 import { Instance } from "../project/instance"
 import PROMPT_INITIALIZE from "./template/initialize.txt"
+import PROMPT_COMPACT from "./template/compact.txt"
 import { Bus } from "../bus"
 import { Identifier } from "../id/id"
-import { SessionCompaction } from "../session/compaction"
 
 export namespace Command {
   export const Default = {
@@ -54,7 +54,7 @@ export namespace Command {
     result[Default.COMPACT] = {
       name: Default.COMPACT,
       description: "summarize session for compaction",
-      template: SessionCompaction.DEFAULT_PROMPT,
+      template: PROMPT_COMPACT,
       compact: true,
     }
 

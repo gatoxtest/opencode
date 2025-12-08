@@ -1,9 +1,0 @@
-[11:11:38] [ERROR] Error: undefined is not an object (evaluating 'x.data.providers')
-Error: undefined is not an object (evaluating 'x.data.providers')
-    at <anonymous> (/home/mclarke/opencode/packages/opencode/src/cli/cmd/tui/context/sync.tsx:148:81)
-    at processTicksAndRejections (native)
-
-[11:11:38] [ERROR] Error: undefined is not an object (evaluating 'x.data.providers')
-Error: undefined is not an object (evaluating 'x.data.providers')
-    at <anonymous> (/home/mclarke/opencode/packages/opencode/src/cli/cmd/tui/context/sync.tsx:148:81)
-    at processTicksAndRejections (native)

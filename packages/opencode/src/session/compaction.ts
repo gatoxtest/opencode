@@ -16,12 +16,12 @@ import { ProviderTransform } from "@/provider/transform"
 import { SessionProcessor } from "./processor"
 import { fn } from "@/util/fn"
 import { mergeDeep, pipe } from "remeda"
+import PROMPT_COMPACT from "../command/template/compact.txt"
 
 export namespace SessionCompaction {
   const log = Log.create({ service: "session.compaction" })
 
-  export const DEFAULT_PROMPT =
-    "Provide a detailed but concise summary of our conversation above. Focus on information that would be helpful for continuing the conversation, including what we did, what we're doing, which files we're working on, and what we're going to do next."
+  export const DEFAULT_PROMPT = PROMPT_COMPACT
 
   export const Event = {
     Compacted: Bus.event(
