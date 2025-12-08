@@ -314,15 +314,22 @@ This is an **optional** config option.
 
 ### Compact
 
-Mark that this command should cause session compaction with the `compact` boolean. The body will be used as the summary prompt.
+**Session compaction** summarizes conversation history and removes all previous messages from context, replacing them with the summary. This reduces context size while preserving important information about what happened in the session.
 
-**Session compaction** happens automatically when sessions reach token limits. OpenCode creates a summary of the conversation history to reduce context size while preserving important information. By default, the built-in `/compact` command is used for both manual and automatic compaction.
+Compaction can happen in two ways:
+
+- **Manual** - User explicitly runs a compaction command (like `/compact`)
+- **Automatic** - OpenCode triggers compaction when the session reaches a token limit threshold
+
+By default, the built-in `/compact` command is used for both manual and automatic compaction.
 
 To customize compaction:
 
 1. **Override the built-in command** - Create a custom `/compact` command using the patterns described above
 2. **Create a new compact command** - Mark any command with `compact: true` and configure [`auto_compact_command`](/docs/config#compaction) to specify which command is used for automatic compaction
 3. **Use command templates** - Compact commands support arguments (`$ARGUMENTS`), shell output (`` !`command` ``), and file references (`@file`)
+
+The command body will be used as the summary prompt.
 
 ```md title=".opencode/command/handover.md"
 ---
