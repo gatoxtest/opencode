@@ -312,6 +312,54 @@ This is an **optional** config option.
 
 ---
 
+### Compact
+
+Mark that this command should cause session compaction with the `compact` boolean. The body will be used as the summary prompt.
+
+```json title="opencode.json"
+{
+  "command": {
+    "handover": {
+      "compact": true
+    }
+  }
+}
+```
+
+This is an **optional** config option. [Learn more about compaction](#compaction).
+
+---
+
+## Compaction
+
+When sessions reach token limits, OpenCode can automatically compact them using a designated command. By default, the built-in `/compact` command is used.
+
+To customize compaction:
+
+1. **Override the built-in command** - Create a custom `/compact` command using the patterns described above
+2. **Create a new compact command** - Mark any command with `compact: true` and configure [`auto_compact_command`](/docs/config#compaction) to use it
+3. **Use command templates** - Compact commands support arguments (`$ARGUMENTS`), shell output (`` !`command` ``), and file references (`@file`)
+
+```md title=".opencode/command/handover.md"
+---
+description: Hand over session to next developer
+compact: true
+---
+
+Summarize this session for the next developer.
+Include key decisions and next steps.
+```
+
+Configure which compact command is used automatically:
+
+```json title="opencode.json"
+{
+  "auto_compact_command": "handover"
+}
+```
+
+---
+
 ## Built-in
 
 opencode includes several built-in commands like `/init`, `/undo`, `/redo`, `/share`, `/help`; [learn more](/docs/tui#commands).
@@ -320,4 +368,4 @@ opencode includes several built-in commands like `/init`, `/undo`, `/redo`, `/sh
 Custom commands can override built-in commands.
 :::
 
-If you define a custom command with the same name, it will override the built-in command.
+If you define a custom command with the same name, it will override the built-in command. For example, overriding `/compact` will customize both manual and automatic session compaction.

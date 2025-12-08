@@ -241,6 +241,21 @@ You can also define commands using markdown files in `~/.config/opencode/command
 
 ---
 
+### Compaction
+
+Use the `auto_compact_command` option to specify which command is used for automatic session compaction when token limits are reached:
+
+```json title="opencode.json"
+{
+  "$schema": "https://opencode.ai/config.json",
+  "auto_compact_command": "handover"
+}
+```
+
+Defaults to `"compact"`. [Learn more about compaction](/docs/commands#compaction).
+
+---
+
 ### Keybinds
 
 You can customize your keybinds through the `keybinds` option.
