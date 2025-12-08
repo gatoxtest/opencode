@@ -1,14 +1,16 @@
 import z from "zod"
 import { Config } from "../config/config"
 import { Instance } from "../project/instance"
-import PROMPT_INITIALIZE from "./template/initialize.txt"
-import PROMPT_COMPACT from "./template/compact.txt"
 import { Bus } from "../bus"
 import { Identifier } from "../id/id"
+import PROMPT_INITIALIZE from "./template/initialize.txt"
+import PROMPT_REVIEW from "./template/review.txt"
+import PROMPT_COMPACT from "./template/compact.txt"
 
 export namespace Command {
   export const Default = {
     INIT: "init",
+    REVIEW: "review",
     COMPACT: "compact",
   } as const
 
@@ -49,6 +51,13 @@ export namespace Command {
       name: Default.INIT,
       description: "create/update AGENTS.md",
       template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
+    }
+
+    result[Default.REVIEW] = {
+      name: Default.REVIEW,
+      description: "review changes [commit|branch|pr], defaults to uncommitted",
+      template: PROMPT_REVIEW.replace("${path}", Instance.worktree),
+      subtask: true,
     }
 
     result[Default.COMPACT] = {
