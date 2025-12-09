@@ -1020,8 +1020,18 @@ export function Session() {
                               paddingLeft={2}
                               backgroundColor={hover() ? theme.backgroundElement : theme.backgroundPanel}
                             >
-                              <text fg={theme.textMuted}>{revert()!.reverted.length} message reverted</text>
-                              <text fg={theme.textMuted}>
+                              <text
+                                fg={theme.textMuted}
+                                selectionBg={theme.selection}
+                                selectionFg={theme.selectionForeground}
+                              >
+                                {revert()!.reverted.length} message reverted
+                              </text>
+                              <text
+                                fg={theme.textMuted}
+                                selectionBg={theme.selection}
+                                selectionFg={theme.selectionForeground}
+                              >
                                 <span style={{ fg: theme.text }}>{keybind.print("messages_redo")}</span> or /redo to
                                 restore
                               </text>
@@ -1169,10 +1179,14 @@ function UserMessage(props: {
                   content={text()?.text ?? ""}
                   conceal={ctx.conceal()}
                   fg={theme.text}
+                  selectionBg={theme.selection}
+                  selectionFg={theme.selectionForeground}
                 />
               </Match>
               <Match when={!ctx.userMessageMarkdown()}>
-                <text fg={theme.text}>{text()?.text}</text>
+                <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+                  {text()?.text}
+                </text>
               </Match>
             </Switch>
             <Show when={files().length}>
@@ -1185,7 +1199,7 @@ function UserMessage(props: {
                       return theme.secondary
                     })
                     return (
-                      <text fg={theme.text}>
+                      <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
                         <span style={{ bg: bg(), fg: theme.background }}> {MIME_BADGE[file.mime] ?? file.mime} </span>
                         <span style={{ bg: theme.backgroundElement, fg: theme.textMuted }}> {file.filename} </span>
                       </text>
@@ -1194,7 +1208,7 @@ function UserMessage(props: {
                 </For>
               </box>
             </Show>
-            <text fg={theme.textMuted}>
+            <text fg={theme.textMuted} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
               {ctx.usernameVisible() ? `${sync.data.config.username ?? "You "}` : "You "}
               <Show
                 when={queued()}
@@ -1273,13 +1287,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
           customBorderChars={SplitBorder.customBorderChars}
           borderColor={theme.error}
         >
-          <text fg={theme.textMuted}>{props.message.error?.data.message}</text>
+          <text fg={theme.textMuted} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+            {props.message.error?.data.message}
+          </text>
         </box>
       </Show>
       <Switch>
         <Match when={props.last || final()}>
           <box paddingLeft={3}>
-            <text marginTop={1}>
+            <text marginTop={1} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
               <span style={{ fg: local.agent.color(props.message.mode) }}>▣ </span>{" "}
               <span style={{ fg: theme.text }}>{Locale.titlecase(props.message.mode)}</span>
               <span style={{ fg: theme.textMuted }}> · {props.message.modelID}</span>
@@ -1327,6 +1343,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
           content={"_Thinking:_ " + content()}
           conceal={ctx.conceal()}
           fg={theme.textMuted}
+          selectionBg={theme.selection}
+          selectionFg={theme.selectionForeground}
         />
       </box>
     </Show>
@@ -1347,6 +1365,8 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
           content={props.part.text.trim()}
           conceal={ctx.conceal()}
           fg={theme.text}
+          selectionBg={theme.selection}
+          selectionFg={theme.selectionForeground}
         />
       </box>
     </Show>
@@ -1435,22 +1455,26 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
         />
         {props.part.state.status === "error" && (
           <box paddingLeft={2}>
-            <text fg={theme.error}>{props.part.state.error.replace("Error: ", "")}</text>
+            <text fg={theme.error} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+              {props.part.state.error.replace("Error: ", "")}
+            </text>
           </box>
         )}
         {permission && (
           <box gap={1}>
-            <text fg={theme.text}>Permission required to run this tool:</text>
+            <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+              Permission required to run this tool:
+            </text>
             <box flexDirection="row" gap={2}>
-              <text fg={theme.text}>
+              <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
                 <b>enter</b>
                 <span style={{ fg: theme.textMuted }}> accept</span>
               </text>
-              <text fg={theme.text}>
+              <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
                 <b>a</b>
                 <span style={{ fg: theme.textMuted }}> accept always</span>
               </text>
-              <text fg={theme.text}>
+              <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
                 <b>d</b>
                 <span style={{ fg: theme.textMuted }}> deny</span>
               </text>
@@ -1504,7 +1528,12 @@ const ToolRegistry = (() => {
 function ToolTitle(props: { fallback: string; when: any; icon: string; children: JSX.Element }) {
   const { theme } = useTheme()
   return (
-    <text paddingLeft={3} fg={props.when ? theme.textMuted : theme.text}>
+    <text
+      paddingLeft={3}
+      fg={props.when ? theme.textMuted : theme.text}
+      selectionBg={theme.selection}
+      selectionFg={theme.selectionForeground}
+    >
       <Show fallback={<>~ {props.fallback}</>} when={props.when}>
         <span style={{ bold: true }}>{props.icon}</span> {props.children}
       </Show>
@@ -1524,11 +1553,15 @@ ToolRegistry.register<typeof BashTool>({
           {props.input.description || "Shell"}
         </ToolTitle>
         <Show when={props.input.command}>
-          <text fg={theme.text}>$ {props.input.command}</text>
+          <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+            $ {props.input.command}
+          </text>
         </Show>
         <Show when={output()}>
           <box>
-            <text fg={theme.text}>{output()}</text>
+            <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+              {output()}
+            </text>
           </box>
         </Show>
       </>
@@ -1580,13 +1613,15 @@ ToolRegistry.register<typeof WriteTool>({
               filetype={filetype(props.input.filePath!)}
               syntaxStyle={syntax()}
               content={code()}
+              selectionBg={theme.selection}
+              selectionFg={theme.selectionForeground}
             />
           </line_number>
         </Show>
         <Show when={diagnostics().length}>
           <For each={diagnostics()}>
             {(diagnostic) => (
-              <text fg={theme.error}>
+              <text fg={theme.error} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
                 Error [{diagnostic.range.start.line}:{diagnostic.range.start.character}]: {diagnostic.message}
               </text>
             )}
@@ -1665,7 +1700,11 @@ ToolRegistry.register<typeof TaskTool>({
               {(task, index) => {
                 const summary = props.metadata.summary ?? []
                 return (
-                  <text style={{ fg: task.state.status === "error" ? theme.error : theme.textMuted }}>
+                  <text
+                    style={{ fg: task.state.status === "error" ? theme.error : theme.textMuted }}
+                    selectionBg={theme.selection}
+                    selectionFg={theme.selectionForeground}
+                  >
                     {index() === summary.length - 1 ? "└" : "├"} {Locale.titlecase(task.tool)}{" "}
                     {task.state.status === "completed" ? task.state.title : ""}
                   </text>
@@ -1674,7 +1713,7 @@ ToolRegistry.register<typeof TaskTool>({
             </For>
           </box>
         </Show>
-        <text fg={theme.text}>
+        <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
           {keybind.print("session_child_cycle")}, {keybind.print("session_child_cycle_reverse")}
           <span style={{ fg: theme.textMuted }}> to navigate between subagent sessions</span>
         </text>
@@ -1775,6 +1814,8 @@ ToolRegistry.register<typeof EditTool>({
               lineNumberBg={theme.diffContextBg}
               addedLineNumberBg={theme.diffAddedLineNumberBg}
               removedLineNumberBg={theme.diffRemovedLineNumberBg}
+              selectionBg={theme.selection}
+              selectionFg={theme.selectionForeground}
             />
           </box>
         </Show>
@@ -1782,7 +1823,7 @@ ToolRegistry.register<typeof EditTool>({
           <box>
             <For each={diagnostics()}>
               {(diagnostic) => (
-                <text fg={theme.error}>
+                <text fg={theme.error} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
                   Error [{diagnostic.range.start.line + 1}:{diagnostic.range.start.character + 1}] {diagnostic.message}
                 </text>
               )}
@@ -1806,7 +1847,9 @@ ToolRegistry.register<typeof PatchTool>({
         </ToolTitle>
         <Show when={props.output}>
           <box>
-            <text fg={theme.text}>{props.output?.trim()}</text>
+            <text fg={theme.text} selectionBg={theme.selection} selectionFg={theme.selectionForeground}>
+              {props.output?.trim()}
+            </text>
           </box>
         </Show>
       </>
