@@ -58,6 +58,8 @@ export namespace Server {
     Connected: BusEvent.define("server.connected", z.object({})),
   }
 
+  let defaultTools: Record<string, boolean> | undefined
+
   const app = new Hono()
   export const App = lazy(() =>
     app
@@ -1163,7 +1165,11 @@ export namespace Server {
           return stream(c, async (stream) => {
             const sessionID = c.req.valid("param").sessionID
             const body = c.req.valid("json")
-            const msg = await SessionPrompt.prompt({ ...body, sessionID })
+            const msg = await SessionPrompt.prompt({
+              ...body,
+              sessionID,
+              tools: { ...defaultTools, ...body.tools },
+            })
             stream.write(JSON.stringify(msg))
           })
         },
@@ -2454,7 +2460,10 @@ export namespace Server {
     return result
   }
 
-  export function listen(opts: { port: number; hostname: string }) {
+  export function listen(opts: { port: number; hostname: string; tools?: Record<string, boolean> }) {
+    if (opts.tools) {
+      defaultTools = opts.tools
+    }
     const server = Bun.serve({
       port: opts.port,
       hostname: opts.hostname,
