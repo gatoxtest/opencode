@@ -9,6 +9,7 @@ import { Filesystem } from "../util/filesystem"
 import { Instance } from "../project/instance"
 import { Identifier } from "../id/id"
 import { Permission } from "../permission"
+import { FileSystemDelegate } from "./delegate"
 import { Agent } from "@/agent/agent"
 import { iife } from "@/util/iife"
 
@@ -29,6 +30,7 @@ export const ReadTool = Tool.define("read", {
     }
     const title = path.relative(Instance.worktree, filepath)
     const agent = await Agent.get(ctx.agent)
+    const delegate = FileSystemDelegate.get(ctx.sessionID)
 
     if (!ctx.extra?.["bypassCwdCheck"] && !Filesystem.contains(Instance.directory, filepath)) {
       const parentDir = path.dirname(filepath)
@@ -122,8 +124,9 @@ export const ReadTool = Tool.define("read", {
 
     const limit = params.limit ?? DEFAULT_READ_LIMIT
     const offset = params.offset || 0
-    const lines = await file.text().then((text) => text.split("\n"))
-    const raw = lines.slice(offset, offset + limit).map((line) => {
+    let lines = (delegate?.read ? await delegate.read(filepath, { offset, limit }) : await file.text()).split("\n")
+    if (!delegate?.read) lines = lines.slice(offset, offset + limit)
+    const raw = lines.map((line) => {
       return line.length > MAX_LINE_LENGTH ? line.substring(0, MAX_LINE_LENGTH) + "..." : line
     })
     const content = raw.map((line, index) => {

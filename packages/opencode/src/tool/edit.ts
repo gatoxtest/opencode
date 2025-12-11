@@ -17,6 +17,7 @@ import { Filesystem } from "../util/filesystem"
 import { Instance } from "../project/instance"
 import { Agent } from "../agent/agent"
 import { Snapshot } from "@/snapshot"
+import { FileSystemDelegate } from "./delegate"
 
 function normalizeLineEndings(text: string): string {
   return text.replaceAll("\r\n", "\n")
@@ -40,6 +41,7 @@ export const EditTool = Tool.define("edit", {
     }
 
     const agent = await Agent.get(ctx.agent)
+    const delegate = FileSystemDelegate.get(ctx.sessionID)
 
     const filePath = path.isAbsolute(params.filePath) ? params.filePath : path.join(Instance.directory, params.filePath)
     if (!Filesystem.contains(Instance.directory, filePath)) {
@@ -91,7 +93,7 @@ export const EditTool = Tool.define("edit", {
             },
           })
         }
-        await Bun.write(filePath, params.newString)
+        delegate?.write ? await delegate.write(filePath, params.newString) : await Bun.write(filePath, params.newString)
         await Bus.publish(File.Event.Edited, {
           file: filePath,
         })
@@ -103,7 +105,7 @@ export const EditTool = Tool.define("edit", {
       if (!stats) throw new Error(`File ${filePath} not found`)
       if (stats.isDirectory()) throw new Error(`Path is a directory, not a file: ${filePath}`)
       await FileTime.assert(ctx.sessionID, filePath)
-      contentOld = await file.text()
+      contentOld = delegate?.read ? await delegate.read(filePath) : await file.text()
       contentNew = replace(contentOld, params.oldString, params.newString, params.replaceAll)
 
       diff = trimDiff(
@@ -123,11 +125,11 @@ export const EditTool = Tool.define("edit", {
         })
       }
 
-      await file.write(contentNew)
+      delegate?.write ? await delegate.write(filePath, contentNew) : await Bun.write(filePath, contentNew)
       await Bus.publish(File.Event.Edited, {
         file: filePath,
       })
-      contentNew = await file.text()
+      contentNew = delegate?.read ? await delegate.read(filePath) : await file.text()
       diff = trimDiff(
         createTwoFilesPatch(filePath, filePath, normalizeLineEndings(contentOld), normalizeLineEndings(contentNew)),
       )
