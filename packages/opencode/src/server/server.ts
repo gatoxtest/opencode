@@ -1001,9 +1001,9 @@ export namespace Server {
         validator(
           "json",
           z.object({
-            providerID: z.string(),
-            modelID: z.string(),
-            prompt: z.string(),
+            providerID: z.string().describe("Provider ID"),
+            modelID: z.string().describe("Model ID"),
+            prompt: z.string().describe("Prompt to use for compaction"),
           }),
         ),
         async (c) => {

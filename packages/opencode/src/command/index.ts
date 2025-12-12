@@ -9,12 +9,6 @@ import PROMPT_REVIEW from "./template/review.txt"
 import PROMPT_COMPACT from "./template/compact.txt"
 
 export namespace Command {
-  export const Default = {
-    INIT: "init",
-    REVIEW: "review",
-    COMPACT: "compact",
-  } as const
-
   export const Event = {
     Executed: BusEvent.define(
       "command.executed",
@@ -42,33 +36,35 @@ export namespace Command {
     })
   export type Info = z.infer<typeof Info>
 
+  export const Default = {
+    INIT: "init",
+    REVIEW: "review",
+    COMPACT: "compact",
+  } as const
+
   const state = Instance.state(async () => {
     const cfg = await Config.get()
 
-    const result: Record<string, Info> = {}
-
-    // Register defaults first
-    result[Default.INIT] = {
-      name: Default.INIT,
-      description: "create/update AGENTS.md",
-      template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
+    const result: Record<string, Info> = {
+      [Default.INIT]: {
+        name: Default.INIT,
+        description: "create/update AGENTS.md",
+        template: PROMPT_INITIALIZE.replace("${path}", Instance.worktree),
+      },
+      [Default.REVIEW]: {
+        name: Default.REVIEW,
+        description: "review changes [commit|branch|pr], defaults to uncommitted",
+        template: PROMPT_REVIEW.replace("${path}", Instance.worktree),
+        subtask: true,
+      },
+      [Default.COMPACT]: {
+        name: Default.COMPACT,
+        description: "summarize session for compaction",
+        template: PROMPT_COMPACT,
+        compact: true,
+      },
     }
 
-    result[Default.REVIEW] = {
-      name: Default.REVIEW,
-      description: "review changes [commit|branch|pr], defaults to uncommitted",
-      template: PROMPT_REVIEW.replace("${path}", Instance.worktree),
-      subtask: true,
-    }
-
-    result[Default.COMPACT] = {
-      name: Default.COMPACT,
-      description: "summarize session for compaction",
-      template: PROMPT_COMPACT,
-      compact: true,
-    }
-
-    // User commands override defaults
     for (const [name, command] of Object.entries(cfg.command ?? {})) {
       result[name] = {
         name,

@@ -298,7 +298,7 @@ export function Session() {
       value: "session.compact",
       keybind: "session_compact",
       category: "Session",
-      onSelect: async (dialog, source, data) => {
+      onSelect: (dialog, trigger, data) => {
         const selectedModel = local.model.current()
         if (!selectedModel) {
           toast.show({

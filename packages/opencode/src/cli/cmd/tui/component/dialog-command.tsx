@@ -55,10 +55,10 @@ function init() {
   })
 
   const result = {
-    trigger(name: string, data?: any) {
+    trigger(name: string, source?: "prompt", data?: any) {
       for (const option of options()) {
         if (option.value === name) {
-          option.onSelect?.(dialog, undefined, data)
+          option.onSelect?.(dialog, source, data)
           return
         }
       }
