@@ -129,7 +129,10 @@ type ColorValue = HexColor | RefName | Variant | RGBA
 type ThemeJson = {
   $schema?: string
   defs?: Record<string, HexColor | RefName>
-  theme: Omit<Record<keyof ThemeColors, ColorValue>, "selectedListItemText" | "backgroundMenu" | "selection" | "selectionForeground"> & {
+  theme: Omit<
+    Record<keyof ThemeColors, ColorValue>,
+    "selectedListItemText" | "backgroundMenu" | "selection" | "selectionForeground"
+  > & {
     selectedListItemText?: ColorValue
     backgroundMenu?: ColorValue
     selection?: ColorValue
