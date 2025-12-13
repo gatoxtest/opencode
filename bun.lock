@@ -5,9 +5,9 @@
     "": {
       "name": "opencode",
       "dependencies": {
+        "@alisasasasaasas/opencode-sdk": "workspace:*",
         "@aws-sdk/client-s3": "3.933.0",
         "@opencode-ai/script": "workspace:*",
-        "@opencode-ai/sdk": "workspace:*",
         "typescript": "catalog:",
       },
       "devDependencies": {
@@ -125,8 +125,8 @@
       "name": "@opencode-ai/desktop",
       "version": "1.0.152",
       "dependencies": {
+        "@alisasasasaasas/opencode-sdk": "workspace:*",
         "@kobalte/core": "catalog:",
-        "@opencode-ai/sdk": "workspace:*",
         "@opencode-ai/ui": "workspace:*",
         "@opencode-ai/util": "workspace:*",
         "@shikijs/transformers": "3.9.2",
@@ -232,6 +232,8 @@
         "@ai-sdk/openai-compatible": "1.0.27",
         "@ai-sdk/provider": "2.0.0",
         "@ai-sdk/provider-utils": "3.0.18",
+        "@alisasasasaasas/opencode-plugin": "workspace:*",
+        "@alisasasasaasas/opencode-sdk": "workspace:*",
         "@clack/prompts": "1.0.0-alpha.1",
         "@hono/standard-validator": "0.1.5",
         "@hono/zod-validator": "catalog:",
@@ -239,9 +241,7 @@
         "@octokit/graphql": "9.0.2",
         "@octokit/rest": "22.0.0",
         "@openauthjs/openauth": "catalog:",
-        "@opencode-ai/plugin": "workspace:*",
         "@opencode-ai/script": "workspace:*",
-        "@opencode-ai/sdk": "workspace:*",
         "@opencode-ai/util": "workspace:*",
         "@openrouter/ai-sdk-provider": "1.5.2",
         "@opentui/core": "0.0.0-20251211-4403a69a",
@@ -308,7 +308,7 @@
       "name": "@opencode-ai/plugin",
       "version": "1.0.152",
       "dependencies": {
-        "@opencode-ai/sdk": "workspace:*",
+        "@alisasasasaasas/opencode-sdk": "workspace:*",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -339,7 +339,7 @@
       "name": "@opencode-ai/slack",
       "version": "1.0.152",
       "dependencies": {
-        "@opencode-ai/sdk": "workspace:*",
+        "@alisasasasaasas/opencode-sdk": "workspace:*",
         "@slack/bolt": "^3.17.1",
       },
       "devDependencies": {
@@ -377,8 +377,8 @@
       "name": "@opencode-ai/ui",
       "version": "1.0.152",
       "dependencies": {
+        "@alisasasasaasas/opencode-sdk": "workspace:*",
         "@kobalte/core": "catalog:",
-        "@opencode-ai/sdk": "workspace:*",
         "@opencode-ai/util": "workspace:*",
         "@pierre/precision-diffs": "catalog:",
         "@shikijs/transformers": "3.9.2",
@@ -536,6 +536,10 @@
     "@ai-sdk/provider": ["@ai-sdk/provider@2.0.0", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-6o7Y2SeO9vFKB8lArHXehNuusnpddKPk7xqL7T2/b+OvXMRIXUO1rR4wcv1hAFUAT9avGZshty3Wlua/XA7TvA=="],
 
     "@ai-sdk/provider-utils": ["@ai-sdk/provider-utils@3.0.18", "", { "dependencies": { "@ai-sdk/provider": "2.0.0", "@standard-schema/spec": "^1.0.0", "eventsource-parser": "^3.0.6" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-ypv1xXMsgGcNKUP+hglKqtdDuMg68nWHucPPAhIENrbFAI+xCHiqPVN8Zllxyv1TNZwGWUghPxJXU+Mqps0YRQ=="],
+
+    "@alisasasasaasas/opencode-plugin": ["@alisasasasaasas/opencode-plugin@workspace:packages/plugin"],
+
+    "@alisasasasaasas/opencode-sdk": ["@alisasasasaasas/opencode-sdk@workspace:packages/sdk/js"],
 
     "@alloc/quick-lru": ["@alloc/quick-lru@5.2.0", "", {}, "sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw=="],
 
@@ -1133,11 +1137,7 @@
 
     "@opencode-ai/function": ["@opencode-ai/function@workspace:packages/function"],
 
-    "@opencode-ai/plugin": ["@opencode-ai/plugin@workspace:packages/plugin"],
-
     "@opencode-ai/script": ["@opencode-ai/script@workspace:packages/script"],
-
-    "@opencode-ai/sdk": ["@opencode-ai/sdk@workspace:packages/sdk/js"],
 
     "@opencode-ai/slack": ["@opencode-ai/slack@workspace:packages/slack"],
 

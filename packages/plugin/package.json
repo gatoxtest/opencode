@@ -15,7 +15,7 @@
     "dist"
   ],
   "dependencies": {
-    "@opencode-ai/sdk": "workspace:*",
+    "@alisasasasaasas/opencode-sdk": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
