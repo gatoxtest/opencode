@@ -620,6 +620,7 @@ export namespace SessionPrompt {
           model: language,
           middleware: [
             {
+              specificationVersion: "v3",
               async transformParams(args) {
                 if (args.type === "stream") {
                   // @ts-expect-error - prompt types are compatible at runtime
