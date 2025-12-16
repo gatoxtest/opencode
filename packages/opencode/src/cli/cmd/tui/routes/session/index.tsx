@@ -300,7 +300,7 @@ export function Session() {
       value: "session.compact",
       keybind: "session_compact",
       category: "Session",
-      onSelect: (dialog, trigger, data) => {
+      onSelect: async (dialog, trigger, data) => {
         const selectedModel = local.model.current()
         if (!selectedModel) {
           toast.show({
@@ -320,13 +320,19 @@ export function Session() {
           })
           return
         }
-        sdk.client.session.summarize({
+        const result = await sdk.client.session.summarize({
           sessionID: route.sessionID,
           providerID: selectedModel.providerID,
           modelID: selectedModel.modelID,
-          // @ts-ignore
           prompt,
         })
+        if (result.error) {
+          toast.show({
+            variant: "error",
+            message: "Summarize failed: " + JSON.stringify(result.error),
+            duration: 5000,
+          })
+        }
         dialog.clear()
       },
     },
