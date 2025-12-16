@@ -320,8 +320,9 @@ export function Session() {
         }
         sdk.client.session.summarize({
           sessionID: route.sessionID,
-          modelID: selectedModel.modelID,
           providerID: selectedModel.providerID,
+          modelID: selectedModel.modelID,
+          // @ts-ignore
           prompt,
         })
         dialog.clear()
@@ -866,11 +867,11 @@ export function Session() {
                       {(function () {
                         const command = useCommandDialog()
                         const [hover, setHover] = createSignal(false)
-                        const dialog = useDialog()
+                        const modal = useDialog()
 
                         const handleUnrevert = async () => {
                           const confirmed = await DialogConfirm.show(
-                            dialog,
+                            modal,
                             "Confirm Redo",
                             "Are you sure you want to restore the reverted messages?",
                           )

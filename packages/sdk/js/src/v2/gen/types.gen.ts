@@ -1593,6 +1593,7 @@ export type Command = {
   model?: string
   template: string
   subtask?: boolean
+  compact?: boolean
 }
 
 export type Model = {
