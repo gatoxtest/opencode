@@ -14,6 +14,7 @@ import { SessionProcessor } from "./processor"
 import { fn } from "@/util/fn"
 import { Agent } from "@/agent/agent"
 import PROMPT_COMPACT from "../command/template/compact.txt"
+import { Plugin } from "@/plugin"
 
 export namespace SessionCompaction {
   const log = Log.create({ service: "session.compaction" })
@@ -129,6 +130,12 @@ export namespace SessionCompaction {
       model,
       abort: input.abort,
     })
+    // Allow plugins to inject context for compaction
+    const compacting = await Plugin.trigger(
+      "experimental.session.compacting",
+      { sessionID: input.sessionID },
+      { context: [] },
+    )
     const result = await processor.process({
       user: userMessage,
       agent,
@@ -143,7 +150,7 @@ export namespace SessionCompaction {
           content: [
             {
               type: "text",
-              text: input.prompt,
+              text: [input.prompt, ...compacting.context].join("\n\n"),
             },
           ],
         },

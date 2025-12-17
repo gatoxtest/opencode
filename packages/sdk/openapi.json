@@ -6397,6 +6397,9 @@ $ bun run --conditions=browser ./src/index.ts generate
               },
               "agent": {
                 "type": "string"
+              },
+              "command": {
+                "type": "string"
               }
             },
             "required": [
@@ -9261,6 +9264,9 @@ $ bun run --conditions=browser ./src/index.ts generate
             "type": "string"
           },
           "agent": {
+            "type": "string"
+          },
+          "command": {
             "type": "string"
           }
         },

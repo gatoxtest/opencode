@@ -15,7 +15,7 @@ import { Flag } from "@/flag/flag"
 export namespace LLM {
   const log = Log.create({ service: "llm" })
 
-  export const OUTPUT_TOKEN_MAX = 32_000
+  export const OUTPUT_TOKEN_MAX = Flag.OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX || 32_000
 
   export type StreamInput = {
     user: MessageV2.User
@@ -60,11 +60,20 @@ export namespace LLM {
         .join("\n"),
     )
 
+    const header = system[0]
     const original = clone(system)
     await Plugin.trigger("experimental.chat.system.transform", {}, { system })
     if (system.length === 0) {
       system.push(...original)
     }
+    // rejoin to maintain 2-part structure for caching if header unchanged
+    if (system.length > 2 && system[0] === header) {
+      const rest = system.slice(1)
+      system.length = 0
+      system.push(header, rest.join("\n"))
+    }
+
+    const provider = await Provider.getProvider(input.model.providerID)
 
     const params = await Plugin.trigger(
       "chat.params",
@@ -83,7 +92,7 @@ export namespace LLM {
         topK: ProviderTransform.topK(input.model),
         options: pipe(
           {},
-          mergeDeep(ProviderTransform.options(input.model, input.sessionID)),
+          mergeDeep(ProviderTransform.options(input.model, input.sessionID, provider.options)),
           input.small ? mergeDeep(ProviderTransform.smallOptions(input.model)) : mergeDeep({}),
           mergeDeep(input.model.options),
           mergeDeep(input.agent.options),
