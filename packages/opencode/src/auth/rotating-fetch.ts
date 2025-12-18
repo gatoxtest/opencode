@@ -77,14 +77,15 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
       }
 
       lastResponse = response
-      await Auth.OAuthPool.recordOutcome({
-        providerID: opts.providerID,
-        recordID: nextID,
-        statusCode: response.status,
-        ok: response.ok,
-      })
-
-      if (response.ok) return response
+      if (response.ok) {
+        await Auth.OAuthPool.recordOutcome({
+          providerID: opts.providerID,
+          recordID: nextID,
+          statusCode: response.status,
+          ok: true,
+        })
+        return response
+      }
 
       if (response.status === 429) {
         const cooldownMs = parseRetryAfterMs(response) ?? DEFAULT_RATE_LIMIT_COOLDOWN_MS
@@ -107,13 +108,15 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
         try {
           const retry = await run()
           lastResponse = retry
-          await Auth.OAuthPool.recordOutcome({
-            providerID: opts.providerID,
-            recordID: nextID,
-            statusCode: retry.status,
-            ok: retry.ok,
-          })
-          if (retry.ok) return retry
+          if (retry.ok) {
+            await Auth.OAuthPool.recordOutcome({
+              providerID: opts.providerID,
+              recordID: nextID,
+              statusCode: retry.status,
+              ok: true,
+            })
+            return retry
+          }
 
           if (retry.status === 429) {
             const cooldownMs = parseRetryAfterMs(retry) ?? DEFAULT_RATE_LIMIT_COOLDOWN_MS
@@ -127,13 +130,36 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
             await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
             continue
           }
+
+          await Auth.OAuthPool.recordOutcome({
+            providerID: opts.providerID,
+            recordID: nextID,
+            statusCode: retry.status,
+            ok: false,
+          })
+          await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
+          continue
         } catch (e) {
           lastError = e
+          await Auth.OAuthPool.recordOutcome({
+            providerID: opts.providerID,
+            recordID: nextID,
+            statusCode: 0,
+            ok: false,
+          })
         }
 
         await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
         continue
       }
+
+      await Auth.OAuthPool.recordOutcome({
+        providerID: opts.providerID,
+        recordID: nextID,
+        statusCode: response.status,
+        ok: false,
+      })
+      return response
     }
 
     if (lastResponse) return lastResponse
@@ -141,4 +167,3 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
     return fetchFn(input, init)
   }) as TFetch
 }
-

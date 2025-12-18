@@ -84,6 +84,7 @@ export namespace Auth {
   const ApiProvider = z
     .object({
       type: z.literal("api"),
+      key: z.string(),
     })
     .strict()
 
@@ -91,6 +92,7 @@ export namespace Auth {
     .object({
       type: z.literal("wellknown"),
       key: z.string(),
+      token: z.string(),
     })
     .strict()
 
@@ -147,14 +149,12 @@ export namespace Auth {
 
       for (const [providerID, info] of Object.entries(legacyParsed.data)) {
         if (info.type === "api") {
-          await secrets.set({ service: SERVICE, name: apiSecretName(providerID), value: info.key })
-          next.providers[providerID] = { type: "api" }
+          next.providers[providerID] = { type: "api", key: info.key }
           continue
         }
 
         if (info.type === "wellknown") {
-          await secrets.set({ service: SERVICE, name: wellknownSecretName(providerID), value: info.token })
-          next.providers[providerID] = { type: "wellknown", key: info.key }
+          next.providers[providerID] = { type: "wellknown", key: info.key, token: info.token }
           continue
         }
 
@@ -235,23 +235,32 @@ export namespace Auth {
     })
   }
 
+  async function findOAuthRecordIDByRefreshToken(input: {
+    providerID: string
+    namespace: string
+    refresh: string
+    provider: OAuthProvider
+  }): Promise<string | undefined> {
+    for (const record of input.provider.records) {
+      if (record.namespace !== input.namespace) continue
+      const secret = await getOAuthSecret({ providerID: input.providerID, namespace: input.namespace, recordID: record.id })
+      if (!secret) continue
+      if (secret.refresh === input.refresh) return record.id
+    }
+    return undefined
+  }
+
   export async function get(providerID: string) {
     const store = await loadStoreFile()
     const entry = store.providers[providerID]
     if (!entry) return undefined
 
-    const secrets = getSecretsBackend()
-
     if (entry.type === "api") {
-      const key = await secrets.get({ service: SERVICE, name: apiSecretName(providerID) })
-      if (!key) return undefined
-      return { type: "api", key }
+      return { type: "api", key: entry.key }
     }
 
     if (entry.type === "wellknown") {
-      const token = await secrets.get({ service: SERVICE, name: wellknownSecretName(providerID) })
-      if (!token) return undefined
-      return { type: "wellknown", key: entry.key, token }
+      return { type: "wellknown", key: entry.key, token: entry.token }
     }
 
     const namespace = "default"
@@ -288,25 +297,27 @@ export namespace Auth {
 
   export async function set(key: string, info: Info) {
     const store = await loadStoreFile()
-    const secrets = getSecretsBackend()
 
     if (info.type === "api") {
-      await secrets.set({ service: SERVICE, name: apiSecretName(key), value: info.key })
-      store.providers[key] = { type: "api" }
+      store.providers[key] = { type: "api", key: info.key }
       await writeStoreFile(store)
       return
     }
 
     if (info.type === "wellknown") {
-      await secrets.set({ service: SERVICE, name: wellknownSecretName(key), value: info.token })
-      store.providers[key] = { type: "wellknown", key: info.key }
+      store.providers[key] = { type: "wellknown", key: info.key, token: info.token }
       await writeStoreFile(store)
       return
     }
 
     const namespace = "default"
     const provider = ensureOAuthProvider(store, key)
-    const recordID = getOAuthRecordID(key) ?? provider.active[namespace] ?? recordIDsForNamespace(provider, namespace)[0] ?? ulid()
+    const recordID =
+      getOAuthRecordID(key) ??
+      (await findOAuthRecordIDByRefreshToken({ providerID: key, namespace, refresh: info.refresh, provider })) ??
+      provider.active[namespace] ??
+      recordIDsForNamespace(provider, namespace)[0] ??
+      ulid()
 
     const now = Date.now()
     const existing = findOAuthRecord(provider, recordID)
@@ -342,22 +353,19 @@ export namespace Auth {
     const existing = store.providers[key]
     if (!existing) return
 
-    const secrets = getSecretsBackend()
-
     if (existing.type === "api") {
-      await secrets.delete({ service: SERVICE, name: apiSecretName(key) }).catch(() => false)
       delete store.providers[key]
       await writeStoreFile(store)
       return
     }
 
     if (existing.type === "wellknown") {
-      await secrets.delete({ service: SERVICE, name: wellknownSecretName(key) }).catch(() => false)
       delete store.providers[key]
       await writeStoreFile(store)
       return
     }
 
+    const secrets = getSecretsBackend()
     for (const record of existing.records) {
       await secrets
         .delete({ service: SERVICE, name: oauthSecretName({ providerID: key, namespace: record.namespace, recordID: record.id }) })
