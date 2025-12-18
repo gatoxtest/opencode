@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test"
+import { Auth } from "../../src/auth"
+import { createOAuthRotatingFetch } from "../../src/auth/rotating-fetch"
+import { MemorySecretsBackend, setSecretsBackend } from "../../src/auth/secrets"
+import { withOAuthRecord } from "../../src/auth/context"
+
+describe("OAuth subscription failover", () => {
+  test("rotates on 429 (Retry-After) and succeeds with next account", async () => {
+    setSecretsBackend(new MemorySecretsBackend())
+    await Auth.remove("anthropic")
+
+    const a1 = await Auth.addOAuth("anthropic", {
+      refresh: "r1",
+      access: "a1",
+      expires: Date.now() + 60_000,
+    })
+    const a2 = await Auth.addOAuth("anthropic", {
+      refresh: "r2",
+      access: "a2",
+      expires: Date.now() + 60_000,
+    })
+
+    const baseFetch = async () => {
+      const auth = await Auth.get("anthropic")
+      expect(auth?.type).toBe("oauth")
+      if (!auth || auth.type !== "oauth") return new Response("no auth", { status: 500 })
+
+      if (auth.refresh === "r1") {
+        return new Response("rate limited", {
+          status: 429,
+          headers: {
+            "Retry-After": "1",
+          },
+        })
+      }
+
+      return new Response("ok", { status: 200 })
+    }
+
+    const fetchWithFailover = createOAuthRotatingFetch(baseFetch, { providerID: "anthropic" })
+    const response = await fetchWithFailover("https://example.com", { method: "POST", body: "{}" })
+
+    expect(response.status).toBe(200)
+
+    const order = await Auth.OAuthPool.orderedIDs("anthropic")
+    expect(order[0]).toBe(a2.recordID)
+    expect(order[1]).toBe(a1.recordID)
+  })
+
+  test("retries once on 401/403 by forcing refresh, then succeeds", async () => {
+    setSecretsBackend(new MemorySecretsBackend())
+    await Auth.remove("anthropic")
+
+    const a1 = await Auth.addOAuth("anthropic", {
+      refresh: "r1",
+      access: "bad",
+      expires: Date.now() + 60_000,
+    })
+    await Auth.addOAuth("anthropic", {
+      refresh: "r2",
+      access: "ok",
+      expires: Date.now() + 60_000,
+    })
+
+    const baseFetch = async () => {
+      const auth = await Auth.get("anthropic")
+      expect(auth?.type).toBe("oauth")
+      if (!auth || auth.type !== "oauth") return new Response("no auth", { status: 500 })
+
+      // Simulate plugin refresh behavior: when access is cleared/expired,
+      // it refreshes and persists via Auth.set().
+      if (!auth.access) {
+        await Auth.set("anthropic", {
+          type: "oauth",
+          refresh: auth.refresh,
+          access: `refreshed-${auth.refresh}`,
+          expires: Date.now() + 60_000,
+        })
+        return new Response("ok", { status: 200 })
+      }
+
+      if (auth.access === "bad") {
+        return new Response("unauthorized", { status: 401 })
+      }
+
+      return new Response("ok", { status: 200 })
+    }
+
+    const fetchWithFailover = createOAuthRotatingFetch(baseFetch, { providerID: "anthropic" })
+    const response = await fetchWithFailover("https://example.com", { method: "POST", body: "{}" })
+    expect(response.status).toBe(200)
+
+    const record1 = await withOAuthRecord("anthropic", a1.recordID, async () => Auth.get("anthropic"))
+    expect(record1?.type).toBe("oauth")
+    expect(record1 && record1.type === "oauth" ? record1.access : "").toBe("refreshed-r1")
+  })
+})
