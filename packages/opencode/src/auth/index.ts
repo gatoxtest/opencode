@@ -2,6 +2,9 @@ import path from "path"
 import { Global } from "../global"
 import fs from "fs/promises"
 import z from "zod"
+import { ulid } from "ulid"
+import { getOAuthRecordID } from "./context"
+import { getSecretsBackend } from "./secrets"
 
 export namespace Auth {
   export const Oauth = z
@@ -32,39 +35,435 @@ export namespace Auth {
   export const Info = z.discriminatedUnion("type", [Oauth, Api, WellKnown]).meta({ ref: "Auth" })
   export type Info = z.infer<typeof Info>
 
+  const SERVICE = "opencode"
   const filepath = path.join(Global.Path.data, "auth.json")
 
+  const OAuthSecret = z
+    .object({
+      refresh: z.string(),
+      access: z.string(),
+      expires: z.number(),
+    })
+    .strict()
+  type OAuthSecret = z.infer<typeof OAuthSecret>
+
+  const Health = z
+    .object({
+      cooldownUntil: z.number().optional(),
+      lastStatusCode: z.number().optional(),
+      lastErrorAt: z.number().optional(),
+      successCount: z.number().default(0),
+      failureCount: z.number().default(0),
+    })
+    .strict()
+    .default(() => ({ successCount: 0, failureCount: 0 }))
+
+  export const OAuthRecordMeta = z
+    .object({
+      id: z.string(),
+      namespace: z.string().default("default"),
+      label: z.string().optional(),
+      enterpriseUrl: z.string().optional(),
+      createdAt: z.number(),
+      updatedAt: z.number(),
+      health: Health,
+    })
+    .strict()
+  export type OAuthRecordMeta = z.infer<typeof OAuthRecordMeta>
+
+  const OAuthProvider = z
+    .object({
+      type: z.literal("oauth"),
+      active: z.record(z.string(), z.string()).default({}),
+      order: z.record(z.string(), z.array(z.string())).default({}),
+      records: z.array(OAuthRecordMeta).default([]),
+    })
+    .strict()
+  type OAuthProvider = z.infer<typeof OAuthProvider>
+
+  const ApiProvider = z
+    .object({
+      type: z.literal("api"),
+    })
+    .strict()
+
+  const WellKnownProvider = z
+    .object({
+      type: z.literal("wellknown"),
+      key: z.string(),
+    })
+    .strict()
+
+  const ProviderEntry = z.union([OAuthProvider, ApiProvider, WellKnownProvider])
+  type ProviderEntry = z.infer<typeof ProviderEntry>
+
+  const StoreFile = z
+    .object({
+      version: z.literal(2),
+      providers: z.record(z.string(), ProviderEntry).default({}),
+    })
+    .strict()
+  type StoreFile = z.infer<typeof StoreFile>
+
+  function secretName(parts: string[]): string {
+    return parts.map((p) => encodeURIComponent(p)).join(":")
+  }
+
+  function apiSecretName(providerID: string): string {
+    return secretName(["api", providerID])
+  }
+
+  function wellknownSecretName(providerID: string): string {
+    return secretName(["wellknown", providerID])
+  }
+
+  function oauthSecretName(input: { providerID: string; namespace: string; recordID: string }): string {
+    return secretName(["oauth", input.providerID, input.namespace, input.recordID])
+  }
+
+  async function ensureDataDir(): Promise<void> {
+    await fs.mkdir(path.dirname(filepath), { recursive: true })
+  }
+
+  async function writeStoreFile(store: StoreFile): Promise<void> {
+    await ensureDataDir()
+    const file = Bun.file(filepath)
+    await Bun.write(file, JSON.stringify(store, null, 2))
+    await fs.chmod(file.name!, 0o600).catch(() => {})
+  }
+
+  async function loadStoreFile(): Promise<StoreFile> {
+    const file = Bun.file(filepath)
+    const raw = await file.json().catch(() => undefined)
+
+    const parsed = StoreFile.safeParse(raw)
+    if (parsed.success) return parsed.data
+
+    const legacyParsed = z.record(z.string(), Info).safeParse(raw)
+    if (legacyParsed.success) {
+      const secrets = getSecretsBackend()
+      const now = Date.now()
+      const next: StoreFile = { version: 2, providers: {} }
+
+      for (const [providerID, info] of Object.entries(legacyParsed.data)) {
+        if (info.type === "api") {
+          await secrets.set({ service: SERVICE, name: apiSecretName(providerID), value: info.key })
+          next.providers[providerID] = { type: "api" }
+          continue
+        }
+
+        if (info.type === "wellknown") {
+          await secrets.set({ service: SERVICE, name: wellknownSecretName(providerID), value: info.token })
+          next.providers[providerID] = { type: "wellknown", key: info.key }
+          continue
+        }
+
+        const recordID = ulid()
+        await secrets.set({
+          service: SERVICE,
+          name: oauthSecretName({ providerID, namespace: "default", recordID }),
+          value: JSON.stringify({ refresh: info.refresh, access: info.access, expires: info.expires } satisfies OAuthSecret),
+        })
+        next.providers[providerID] = {
+          type: "oauth",
+          active: { default: recordID },
+          order: { default: [recordID] },
+          records: [
+            {
+              id: recordID,
+              namespace: "default",
+              label: "default",
+              enterpriseUrl: info.enterpriseUrl,
+              createdAt: now,
+              updatedAt: now,
+              health: { successCount: 0, failureCount: 0 },
+            },
+          ],
+        }
+      }
+
+      await writeStoreFile(next)
+      return next
+    }
+
+    return { version: 2, providers: {} }
+  }
+
+  function ensureOAuthProvider(store: StoreFile, providerID: string): OAuthProvider {
+    const existing = store.providers[providerID]
+    if (existing && existing.type === "oauth") return existing
+
+    const next: OAuthProvider = {
+      type: "oauth",
+      active: {},
+      order: {},
+      records: [],
+    }
+    store.providers[providerID] = next
+    return next
+  }
+
+  function findOAuthRecord(provider: OAuthProvider, recordID: string): OAuthRecordMeta | undefined {
+    return provider.records.find((r) => r.id === recordID)
+  }
+
+  function recordIDsForNamespace(provider: OAuthProvider, namespace: string): string[] {
+    const ids = provider.records.filter((r) => r.namespace === namespace).map((r) => r.id)
+    const order = provider.order[namespace] ?? []
+    const ordered = order.filter((id) => ids.includes(id))
+    for (const id of ids) {
+      if (!ordered.includes(id)) ordered.push(id)
+    }
+    return ordered
+  }
+
+  async function getOAuthSecret(input: { providerID: string; namespace: string; recordID: string }): Promise<OAuthSecret | undefined> {
+    const secrets = getSecretsBackend()
+    const raw = await secrets.get({ service: SERVICE, name: oauthSecretName(input) })
+    if (!raw) return undefined
+    const json = JSON.parse(raw) as unknown
+    const parsed = OAuthSecret.safeParse(json)
+    return parsed.success ? parsed.data : undefined
+  }
+
+  async function setOAuthSecret(input: { providerID: string; namespace: string; recordID: string; secret: OAuthSecret }): Promise<void> {
+    const secrets = getSecretsBackend()
+    await secrets.set({
+      service: SERVICE,
+      name: oauthSecretName(input),
+      value: JSON.stringify(input.secret),
+    })
+  }
+
   export async function get(providerID: string) {
-    const auth = await all()
-    return auth[providerID]
+    const store = await loadStoreFile()
+    const entry = store.providers[providerID]
+    if (!entry) return undefined
+
+    const secrets = getSecretsBackend()
+
+    if (entry.type === "api") {
+      const key = await secrets.get({ service: SERVICE, name: apiSecretName(providerID) })
+      if (!key) return undefined
+      return { type: "api", key }
+    }
+
+    if (entry.type === "wellknown") {
+      const token = await secrets.get({ service: SERVICE, name: wellknownSecretName(providerID) })
+      if (!token) return undefined
+      return { type: "wellknown", key: entry.key, token }
+    }
+
+    const namespace = "default"
+    const contextID = getOAuthRecordID(providerID)
+    const active = contextID ?? entry.active[namespace]
+    const ordered = recordIDsForNamespace(entry, namespace)
+    const recordID = active && ordered.includes(active) ? active : ordered[0]
+    if (!recordID) return undefined
+
+    const meta = findOAuthRecord(entry, recordID)
+    const secret = await getOAuthSecret({ providerID, namespace, recordID })
+    if (!secret) return undefined
+    return {
+      type: "oauth",
+      refresh: secret.refresh,
+      access: secret.access,
+      expires: secret.expires,
+      enterpriseUrl: meta?.enterpriseUrl,
+    }
   }
 
   export async function all(): Promise<Record<string, Info>> {
-    const file = Bun.file(filepath)
-    const data = await file.json().catch(() => ({}) as Record<string, unknown>)
-    return Object.entries(data).reduce(
-      (acc, [key, value]) => {
-        const parsed = Info.safeParse(value)
-        if (!parsed.success) return acc
-        acc[key] = parsed.data
-        return acc
-      },
-      {} as Record<string, Info>,
-    )
+    const store = await loadStoreFile()
+    const out: Record<string, Info> = {}
+
+    for (const providerID of Object.keys(store.providers)) {
+      const info = await get(providerID)
+      if (!info) continue
+      out[providerID] = info
+    }
+
+    return out
   }
 
   export async function set(key: string, info: Info) {
-    const file = Bun.file(filepath)
-    const data = await all()
-    await Bun.write(file, JSON.stringify({ ...data, [key]: info }, null, 2))
-    await fs.chmod(file.name!, 0o600)
+    const store = await loadStoreFile()
+    const secrets = getSecretsBackend()
+
+    if (info.type === "api") {
+      await secrets.set({ service: SERVICE, name: apiSecretName(key), value: info.key })
+      store.providers[key] = { type: "api" }
+      await writeStoreFile(store)
+      return
+    }
+
+    if (info.type === "wellknown") {
+      await secrets.set({ service: SERVICE, name: wellknownSecretName(key), value: info.token })
+      store.providers[key] = { type: "wellknown", key: info.key }
+      await writeStoreFile(store)
+      return
+    }
+
+    const namespace = "default"
+    const provider = ensureOAuthProvider(store, key)
+    const recordID = getOAuthRecordID(key) ?? provider.active[namespace] ?? recordIDsForNamespace(provider, namespace)[0] ?? ulid()
+
+    const now = Date.now()
+    const existing = findOAuthRecord(provider, recordID)
+    if (!existing) {
+      provider.records.push({
+        id: recordID,
+        namespace,
+        label: "default",
+        enterpriseUrl: info.enterpriseUrl,
+        createdAt: now,
+        updatedAt: now,
+        health: { successCount: 0, failureCount: 0 },
+      })
+      provider.order[namespace] = [...(provider.order[namespace] ?? []), recordID]
+    } else {
+      existing.updatedAt = now
+      existing.enterpriseUrl = info.enterpriseUrl
+    }
+    provider.active[namespace] = recordID
+
+    await setOAuthSecret({
+      providerID: key,
+      namespace,
+      recordID,
+      secret: { refresh: info.refresh, access: info.access, expires: info.expires },
+    })
+
+    await writeStoreFile(store)
   }
 
   export async function remove(key: string) {
-    const file = Bun.file(filepath)
-    const data = await all()
-    delete data[key]
-    await Bun.write(file, JSON.stringify(data, null, 2))
-    await fs.chmod(file.name!, 0o600)
+    const store = await loadStoreFile()
+    const existing = store.providers[key]
+    if (!existing) return
+
+    const secrets = getSecretsBackend()
+
+    if (existing.type === "api") {
+      await secrets.delete({ service: SERVICE, name: apiSecretName(key) }).catch(() => false)
+      delete store.providers[key]
+      await writeStoreFile(store)
+      return
+    }
+
+    if (existing.type === "wellknown") {
+      await secrets.delete({ service: SERVICE, name: wellknownSecretName(key) }).catch(() => false)
+      delete store.providers[key]
+      await writeStoreFile(store)
+      return
+    }
+
+    for (const record of existing.records) {
+      await secrets
+        .delete({ service: SERVICE, name: oauthSecretName({ providerID: key, namespace: record.namespace, recordID: record.id }) })
+        .catch(() => false)
+    }
+    delete store.providers[key]
+    await writeStoreFile(store)
+  }
+
+  export async function addOAuth(providerID: string, input: Omit<z.infer<typeof Oauth>, "type"> & { namespace?: string; label?: string }) {
+    const namespace = (input.namespace ?? "default").trim() || "default"
+    const store = await loadStoreFile()
+
+    const provider = ensureOAuthProvider(store, providerID)
+    const now = Date.now()
+    const recordID = ulid()
+
+    provider.records.push({
+      id: recordID,
+      namespace,
+      label: input.label,
+      enterpriseUrl: input.enterpriseUrl,
+      createdAt: now,
+      updatedAt: now,
+      health: { successCount: 0, failureCount: 0 },
+    })
+
+    provider.order[namespace] = [...(provider.order[namespace] ?? []), recordID]
+    provider.active[namespace] = recordID
+
+    await setOAuthSecret({
+      providerID,
+      namespace,
+      recordID,
+      secret: { refresh: input.refresh, access: input.access, expires: input.expires },
+    })
+    await writeStoreFile(store)
+
+    return { providerID, namespace, recordID }
+  }
+
+  export namespace OAuthPool {
+    export async function list(providerID: string, namespace = "default"): Promise<OAuthRecordMeta[]> {
+      const store = await loadStoreFile()
+      const provider = store.providers[providerID]
+      if (!provider || provider.type !== "oauth") return []
+      return provider.records.filter((r) => r.namespace === namespace)
+    }
+
+    export async function orderedIDs(providerID: string, namespace = "default"): Promise<string[]> {
+      const store = await loadStoreFile()
+      const provider = store.providers[providerID]
+      if (!provider || provider.type !== "oauth") return []
+      return recordIDsForNamespace(provider, namespace)
+    }
+
+    export async function moveToBack(providerID: string, namespace: string, recordID: string): Promise<void> {
+      const store = await loadStoreFile()
+      const provider = store.providers[providerID]
+      if (!provider || provider.type !== "oauth") return
+      const order = recordIDsForNamespace(provider, namespace)
+      provider.order[namespace] = order.filter((x) => x !== recordID).concat(recordID)
+      provider.active[namespace] = provider.order[namespace][0] ?? provider.active[namespace]
+      await writeStoreFile(store)
+    }
+
+    export async function recordOutcome(input: {
+      providerID: string
+      recordID: string
+      statusCode: number
+      ok: boolean
+      cooldownUntil?: number
+    }): Promise<void> {
+      const store = await loadStoreFile()
+      const provider = store.providers[input.providerID]
+      if (!provider || provider.type !== "oauth") return
+
+      const record = findOAuthRecord(provider, input.recordID)
+      if (!record) return
+
+      const now = Date.now()
+      const prevCooldown =
+        record.health.cooldownUntil && record.health.cooldownUntil > now ? record.health.cooldownUntil : undefined
+      const cooldownUntil = input.ok ? undefined : input.cooldownUntil ?? prevCooldown
+
+      record.health = {
+        ...record.health,
+        cooldownUntil,
+        lastStatusCode: input.statusCode,
+        lastErrorAt: input.ok ? undefined : now,
+        successCount: record.health.successCount + (input.ok ? 1 : 0),
+        failureCount: record.health.failureCount + (input.ok ? 0 : 1),
+      }
+      record.updatedAt = now
+      await writeStoreFile(store)
+    }
+
+    export async function markAccessExpired(providerID: string, namespace: string, recordID: string): Promise<void> {
+      const existing = await getOAuthSecret({ providerID, namespace, recordID })
+      if (!existing) return
+      await setOAuthSecret({
+        providerID,
+        namespace,
+        recordID,
+        secret: { ...existing, access: "", expires: 0 },
+      })
+    }
   }
 }
