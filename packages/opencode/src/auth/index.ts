@@ -143,7 +143,7 @@ export namespace Auth {
 
     const legacyParsed = z.record(z.string(), Info).safeParse(raw)
     if (legacyParsed.success) {
-      const secrets = getSecretsBackend()
+      let secrets: ReturnType<typeof getSecretsBackend> | undefined
       const now = Date.now()
       const next: StoreFile = { version: 2, providers: {} }
 
@@ -159,6 +159,7 @@ export namespace Auth {
         }
 
         const recordID = ulid()
+        secrets ??= getSecretsBackend()
         await secrets.set({
           service: SERVICE,
           name: oauthSecretName({ providerID, namespace: "default", recordID }),
