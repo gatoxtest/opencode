@@ -436,8 +436,8 @@ export namespace SessionPrompt {
           time: {
             created: Date.now(),
           },
-          agent: lastUser.agent,
-          model: lastUser.model,
+          agent: task.parentAgent ?? lastUser.agent,
+          model: task.parentModel ?? lastUser.model,
         }
         await Session.updateMessage(summaryUserMsg)
         await Session.updatePart({
@@ -574,11 +574,16 @@ export namespace SessionPrompt {
     throw new Error("Impossible")
   })
 
+  async function lastUser(sessionID: string) {
+    for await (const item of MessageV2.stream(sessionID)) {
+      if (item.info.role === "user") return item.info as MessageV2.User
+    }
+  }
+
   async function lastModel(sessionID: string) {
     for await (const item of MessageV2.stream(sessionID)) {
-      if (item.info.role === "user" && item.info.model) return item.info.model
+      if (item.info.role === "user") return item.info.model
     }
-    return Provider.defaultModel()
   }
 
   async function resolveTools(input: {
@@ -737,7 +742,7 @@ export namespace SessionPrompt {
       },
       tools: input.tools,
       agent: agent.name,
-      model: input.model ?? agent.model ?? (await lastModel(input.sessionID)),
+      model: input.model ?? (await lastModel(input.sessionID)) ?? agent.model ?? (await Provider.defaultModel()),
       system: input.system,
       variant: input.variant,
     }
@@ -1066,7 +1071,7 @@ export namespace SessionPrompt {
       SessionRevert.cleanup(session)
     }
     const agent = await Agent.get(input.agent)
-    const model = input.model ?? agent.model ?? (await lastModel(input.sessionID))
+    const model = input.model ?? (await lastModel(input.sessionID)) ?? agent.model ?? (await Provider.defaultModel())
     const userMsg: MessageV2.User = {
       id: Identifier.ascending("message"),
       sessionID: input.sessionID,
@@ -1334,6 +1339,7 @@ export namespace SessionPrompt {
     }
     template = template.trim()
 
+    const sessionModel = await lastModel(input.sessionID)
     const model = await (async () => {
       if (command.model) {
         return Provider.parseModel(command.model)
@@ -1345,7 +1351,7 @@ export namespace SessionPrompt {
         }
       }
       if (input.model) return Provider.parseModel(input.model)
-      return await lastModel(input.sessionID)
+      return sessionModel
     })()
 
     try {
@@ -1362,6 +1368,8 @@ export namespace SessionPrompt {
       throw e
     }
     const agent = await Agent.get(agentName)
+    const parentAgent = input.agent ?? "build"
+    const parentModel = input.model ? Provider.parseModel(input.model) : sessionModel
 
     const parts =
       (agent.mode === "subagent" && command.subtask !== false) || command.subtask === true
@@ -1371,6 +1379,8 @@ export namespace SessionPrompt {
               agent: agent.name,
               description: command.description ?? "",
               command: input.command,
+              parentAgent,
+              parentModel,
               // TODO: how can we make task tool accept a more complex input?
               prompt: await resolvePromptParts(template).then((x) => x.find((y) => y.type === "text")?.text ?? ""),
             },
