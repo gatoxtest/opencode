@@ -47,6 +47,38 @@ describe("OAuth subscription failover", () => {
     expect(order[1]).toBe(a1.recordID)
   })
 
+  test("updates the correct OAuth record by refresh token without record context", async () => {
+    setSecretsBackend(new MemorySecretsBackend())
+    await Auth.remove("anthropic")
+
+    const a1 = await Auth.addOAuth("anthropic", {
+      refresh: "r1",
+      access: "a1",
+      expires: Date.now() + 60_000,
+    })
+    const a2 = await Auth.addOAuth("anthropic", {
+      refresh: "r2",
+      access: "a2",
+      expires: Date.now() + 60_000,
+    })
+
+    await Auth.set("anthropic", {
+      type: "oauth",
+      refresh: "r1",
+      access: "updated-a1",
+      expires: Date.now() + 60_000,
+    })
+
+    const record1 = await withOAuthRecord("anthropic", a1.recordID, async () => Auth.get("anthropic"))
+    const record2 = await withOAuthRecord("anthropic", a2.recordID, async () => Auth.get("anthropic"))
+
+    expect(record1?.type).toBe("oauth")
+    expect(record1 && record1.type === "oauth" ? record1.access : "").toBe("updated-a1")
+
+    expect(record2?.type).toBe("oauth")
+    expect(record2 && record2.type === "oauth" ? record2.access : "").toBe("a2")
+  })
+
   test("retries once on 401/403 by forcing refresh, then succeeds", async () => {
     setSecretsBackend(new MemorySecretsBackend())
     await Auth.remove("anthropic")
