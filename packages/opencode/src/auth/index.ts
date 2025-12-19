@@ -382,6 +382,36 @@ export namespace Auth {
 
     const provider = ensureOAuthProvider(store, providerID)
     const now = Date.now()
+    const existingRecordID = await findOAuthRecordIDByRefreshToken({
+      providerID,
+      namespace,
+      refresh: input.refresh,
+      provider,
+    })
+
+    if (existingRecordID) {
+      const existing = findOAuthRecord(provider, existingRecordID)
+      if (existing) {
+        existing.updatedAt = now
+        existing.enterpriseUrl = input.enterpriseUrl
+        if (input.label) existing.label = input.label
+      }
+      const order = provider.order[namespace] ?? []
+      if (!order.includes(existingRecordID)) {
+        provider.order[namespace] = [...order, existingRecordID]
+      }
+      provider.active[namespace] = existingRecordID
+
+      await setOAuthSecret({
+        providerID,
+        namespace,
+        recordID: existingRecordID,
+        secret: { refresh: input.refresh, access: input.access, expires: input.expires },
+      })
+      await writeStoreFile(store)
+      return { providerID, namespace, recordID: existingRecordID }
+    }
+
     const recordID = ulid()
 
     provider.records.push({

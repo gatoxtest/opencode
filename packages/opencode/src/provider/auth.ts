@@ -92,18 +92,20 @@ export namespace ProviderAuth {
       }
 
       if (result?.type === "success") {
+        const saveProvider = result.provider ?? input.providerID
         if ("key" in result) {
-          await Auth.set(input.providerID, {
+          await Auth.set(saveProvider, {
             type: "api",
             key: result.key,
           })
         }
         if ("refresh" in result) {
-          await Auth.set(input.providerID, {
-            type: "oauth",
-            access: result.access,
-            refresh: result.refresh,
-            expires: result.expires,
+          const { type: _, provider: __, refresh, access, expires, ...extraFields } = result
+          await Auth.addOAuth(saveProvider, {
+            refresh,
+            access,
+            expires,
+            enterpriseUrl: (extraFields as any).enterpriseUrl,
           })
         }
         return

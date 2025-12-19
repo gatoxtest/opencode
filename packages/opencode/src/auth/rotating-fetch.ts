@@ -3,6 +3,25 @@ import { withOAuthRecord } from "./context"
 
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 30_000
 
+function isReadableStream(value: unknown): value is ReadableStream {
+  return typeof ReadableStream !== "undefined" && value instanceof ReadableStream
+}
+
+function isAsyncIterable(value: unknown): boolean {
+  return typeof value === "object" && value !== null && Symbol.asyncIterator in value
+}
+
+function isReplayableBody(body: unknown): boolean {
+  if (!body) return true
+  if (isReadableStream(body)) return false
+  if (isAsyncIterable(body)) return false
+  return true
+}
+
+function isRequest(value: unknown): value is Request {
+  return typeof Request !== "undefined" && value instanceof Request
+}
+
 function parseRetryAfterMs(response: Response): number | undefined {
   const value = response.headers.get("retry-after") ?? response.headers.get("Retry-After")
   if (!value) return undefined
@@ -39,7 +58,17 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
 
     const recordByID = new Map(records.map((r) => [r.id, r]))
     const candidates = orderedIDs.filter((id) => recordByID.has(id))
-    const maxAttempts = Math.max(1, opts.maxAttempts ?? candidates.length)
+    const inputIsRequest = isRequest(input)
+    let allowRetry =
+      isReplayableBody(init?.body) &&
+      (!inputIsRequest || (!input.bodyUsed && !isReadableStream(input.body)))
+
+    let maxAttempts = Math.max(1, opts.maxAttempts ?? candidates.length)
+    if (!allowRetry) {
+      maxAttempts = 1
+    } else if (maxAttempts > candidates.length) {
+      maxAttempts = candidates.length
+    }
 
     const attempted = new Set<string>()
     const refreshed = new Set<string>()
@@ -59,7 +88,18 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
       if (!nextID) break
       attempted.add(nextID)
 
-      const run = () => withOAuthRecord(opts.providerID, nextID, () => fetchFn(input, init ?? {}))
+      let attemptInput = input
+      if (inputIsRequest && allowRetry) {
+        try {
+          attemptInput = input.clone()
+        } catch (e) {
+          lastError = e
+          allowRetry = false
+          maxAttempts = attempt + 1
+        }
+      }
+
+      const run = () => withOAuthRecord(opts.providerID, nextID, () => fetchFn(attemptInput, init ?? {}))
 
       let response: Response
       try {
@@ -104,6 +144,16 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
         refreshed.add(nextID)
 
         await Auth.OAuthPool.markAccessExpired(opts.providerID, namespace, nextID)
+        if (!allowRetry) {
+          await Auth.OAuthPool.recordOutcome({
+            providerID: opts.providerID,
+            recordID: nextID,
+            statusCode: response.status,
+            ok: false,
+          })
+          await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
+          return response
+        }
 
         try {
           const retry = await run()
