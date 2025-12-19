@@ -117,6 +117,7 @@ export function Prompt(props: PromptProps) {
   const dialog = useDialog()
   const toast = useToast()
   const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
+  const sessionInterruptTimeout = createMemo(() => sync.data.config.tui?.session_interrupt_timeout_ms ?? 5000)
   const history = usePromptHistory()
   const command = useCommandDialog()
   const renderer = useRenderer()
@@ -210,7 +211,7 @@ export function Prompt(props: PromptProps) {
 
           setTimeout(() => {
             setStore("interrupt", 0)
-          }, 5000)
+          }, sessionInterruptTimeout())
 
           if (store.interrupt >= 2) {
             sdk.client.session.abort({
