@@ -100,12 +100,11 @@ export namespace ProviderAuth {
           })
         }
         if ("refresh" in result) {
-          const { type: _, provider: __, refresh, access, expires, ...extraFields } = result
           await Auth.addOAuth(saveProvider, {
-            refresh,
-            access,
-            expires,
-            enterpriseUrl: (extraFields as any).enterpriseUrl,
+            refresh: result.refresh,
+            access: result.access,
+            expires: result.expires,
+            enterpriseUrl: result.enterpriseUrl,
           })
         }
         return

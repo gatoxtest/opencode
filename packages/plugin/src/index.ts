@@ -113,11 +113,12 @@ export type AuthOuathResult = { url: string; instructions: string } & (
                 refresh: string
                 access: string
                 expires: number
+                enterpriseUrl?: string
               }
             | { key: string }
           ))
         | {
-            type: "failed"
+          type: "failed"
           }
       >
     }
@@ -132,11 +133,12 @@ export type AuthOuathResult = { url: string; instructions: string } & (
                 refresh: string
                 access: string
                 expires: number
+                enterpriseUrl?: string
               }
             | { key: string }
           ))
         | {
-            type: "failed"
+          type: "failed"
           }
       >
     }

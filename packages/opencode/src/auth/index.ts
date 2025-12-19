@@ -129,9 +129,11 @@ export namespace Auth {
 
   async function writeStoreFile(store: StoreFile): Promise<void> {
     await ensureDataDir()
-    const file = Bun.file(filepath)
-    await Bun.write(file, JSON.stringify(store, null, 2))
-    await fs.chmod(file.name!, 0o600).catch(() => {})
+    const tempPath = `${filepath}.tmp`
+    const tempFile = Bun.file(tempPath)
+    await Bun.write(tempFile, JSON.stringify(store, null, 2))
+    await fs.rename(tempPath, filepath)
+    await fs.chmod(filepath, 0o600).catch(() => {})
   }
 
   async function loadStoreFile(): Promise<StoreFile> {
@@ -208,14 +210,21 @@ export namespace Auth {
     return provider.records.find((r) => r.id === recordID)
   }
 
-  function recordIDsForNamespace(provider: OAuthProvider, namespace: string): string[] {
-    const ids = provider.records.filter((r) => r.namespace === namespace).map((r) => r.id)
-    const order = provider.order[namespace] ?? []
-    const ordered = order.filter((id) => ids.includes(id))
+  function normalizeOrder(ids: string[], order: string[]): string[] {
+    const ordered: string[] = []
+    for (const id of order) {
+      if (ids.includes(id) && !ordered.includes(id)) ordered.push(id)
+    }
     for (const id of ids) {
       if (!ordered.includes(id)) ordered.push(id)
     }
     return ordered
+  }
+
+  function recordIDsForNamespace(provider: OAuthProvider, namespace: string): string[] {
+    const ids = provider.records.filter((r) => r.namespace === namespace).map((r) => r.id)
+    const order = provider.order[namespace] ?? []
+    return normalizeOrder(ids, order)
   }
 
   async function getOAuthSecret(input: { providerID: string; namespace: string; recordID: string }): Promise<OAuthSecret | undefined> {
@@ -439,18 +448,27 @@ export namespace Auth {
   }
 
   export namespace OAuthPool {
-    export async function list(providerID: string, namespace = "default"): Promise<OAuthRecordMeta[]> {
+    export async function snapshot(
+      providerID: string,
+      namespace = "default",
+    ): Promise<{ records: OAuthRecordMeta[]; orderedIDs: string[] }> {
       const store = await loadStoreFile()
       const provider = store.providers[providerID]
-      if (!provider || provider.type !== "oauth") return []
-      return provider.records.filter((r) => r.namespace === namespace)
+      if (!provider || provider.type !== "oauth") return { records: [], orderedIDs: [] }
+
+      const normalized = namespace.trim() || "default"
+      const records = provider.records.filter((r) => r.namespace === normalized)
+      const orderedIDs = recordIDsForNamespace(provider, normalized)
+
+      return { records, orderedIDs }
+    }
+
+    export async function list(providerID: string, namespace = "default"): Promise<OAuthRecordMeta[]> {
+      return snapshot(providerID, namespace).then((x) => x.records)
     }
 
     export async function orderedIDs(providerID: string, namespace = "default"): Promise<string[]> {
-      const store = await loadStoreFile()
-      const provider = store.providers[providerID]
-      if (!provider || provider.type !== "oauth") return []
-      return recordIDsForNamespace(provider, namespace)
+      return snapshot(providerID, namespace).then((x) => x.orderedIDs)
     }
 
     export async function moveToBack(providerID: string, namespace: string, recordID: string): Promise<void> {

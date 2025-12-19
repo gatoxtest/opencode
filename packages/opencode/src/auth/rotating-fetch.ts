@@ -22,6 +22,12 @@ function isRequest(value: unknown): value is Request {
   return typeof Request !== "undefined" && value instanceof Request
 }
 
+async function drainResponse(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel()
+  } catch {}
+}
+
 function parseRetryAfterMs(response: Response): number | undefined {
   const value = response.headers.get("retry-after") ?? response.headers.get("Retry-After")
   if (!value) return undefined
@@ -50,14 +56,14 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
   const namespace = (opts.namespace ?? "default").trim() || "default"
 
   return (async (input: any, init?: any) => {
-    const records = await Auth.OAuthPool.list(opts.providerID, namespace)
+    const { records, orderedIDs } = await Auth.OAuthPool.snapshot(opts.providerID, namespace)
     if (records.length === 0) return fetchFn(input, init)
 
-    const orderedIDs = await Auth.OAuthPool.orderedIDs(opts.providerID, namespace)
     if (orderedIDs.length <= 1) return fetchFn(input, init)
 
     const recordByID = new Map(records.map((r) => [r.id, r]))
     const candidates = orderedIDs.filter((id) => recordByID.has(id))
+    if (candidates.length === 0) return fetchFn(input, init)
     const inputIsRequest = isRequest(input)
     let allowRetry =
       isReplayableBody(init?.body) &&
@@ -72,7 +78,6 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
 
     const attempted = new Set<string>()
     const refreshed = new Set<string>()
-    let lastResponse: Response | undefined
     let lastError: unknown
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -99,7 +104,9 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
         }
       }
 
-      const run = () => withOAuthRecord(opts.providerID, nextID, () => fetchFn(attemptInput, init ?? {}))
+      const hasMoreAttempts = attempt + 1 < maxAttempts
+
+      const run = () => withOAuthRecord(opts.providerID, nextID, () => fetchFn(attemptInput, init))
 
       let response: Response
       try {
@@ -113,10 +120,10 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
           ok: false,
         })
         await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
+        if (!hasMoreAttempts) throw e
         continue
       }
 
-      lastResponse = response
       if (response.ok) {
         await Auth.OAuthPool.recordOutcome({
           providerID: opts.providerID,
@@ -137,6 +144,8 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
           cooldownUntil: Date.now() + cooldownMs,
         })
         await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
+        if (!hasMoreAttempts) return response
+        await drainResponse(response)
         continue
       }
 
@@ -155,9 +164,10 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
           return response
         }
 
+        await drainResponse(response)
+
         try {
           const retry = await run()
-          lastResponse = retry
           if (retry.ok) {
             await Auth.OAuthPool.recordOutcome({
               providerID: opts.providerID,
@@ -178,6 +188,8 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
               cooldownUntil: Date.now() + cooldownMs,
             })
             await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
+            if (!hasMoreAttempts) return retry
+            await drainResponse(retry)
             continue
           }
 
@@ -188,6 +200,8 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
             ok: false,
           })
           await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
+          if (!hasMoreAttempts) return retry
+          await drainResponse(retry)
           continue
         } catch (e) {
           lastError = e
@@ -197,6 +211,7 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
             statusCode: 0,
             ok: false,
           })
+          if (!hasMoreAttempts) throw e
         }
 
         await Auth.OAuthPool.moveToBack(opts.providerID, namespace, nextID)
@@ -212,7 +227,6 @@ export function createOAuthRotatingFetch<TFetch extends (input: any, init?: any)
       return response
     }
 
-    if (lastResponse) return lastResponse
     if (lastError) throw lastError
     return fetchFn(input, init)
   }) as TFetch
