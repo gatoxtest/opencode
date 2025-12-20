@@ -233,3 +233,94 @@ Include any state that should persist across compaction:
 ```
 
 The `experimental.session.compacting` hook fires before the LLM generates a continuation summary. Use it to inject domain-specific context that the default compaction prompt would miss.
+
+---
+
+### Slash commands
+
+Register custom slash commands that users can execute from the TUI. You can place `.ts` files directly in the `command/` folder:
+
+```ts title=".opencode/command/hello.ts"
+import type { Plugin } from "@opencode-ai/plugin"
+
+const HelloCommand: Plugin = async () => ({
+  "plugin.command": {
+    hello: {
+      description: "Say hello",
+      aliases: ["hi"],
+      sessionOnly: true,
+      async execute({ sessionID, arguments: args, client }) {
+        await client.session.prompt({
+          path: { id: sessionID! },
+          body: {
+            parts: [{ type: "text", text: `Hello from command! Args: ${args}` }],
+          },
+        })
+      },
+    },
+  },
+})
+
+export default HelloCommand
+```
+
+You can also register multiple commands from a single plugin file in `.opencode/plugin/`:
+
+```ts title=".opencode/plugin/commands.ts"
+import type { Plugin } from "@opencode-ai/plugin"
+
+export const CommandsPlugin: Plugin = async (ctx) => {
+  return {
+    "plugin.command": {
+      foo: {
+        description: "Do foo",
+        async execute({ sessionID, arguments: args, client }) {
+          // ...
+        },
+      },
+      bar: {
+        description: "Do bar",
+        async execute({ sessionID, arguments: args, client }) {
+          // ...
+        },
+      },
+    },
+  }
+}
+```
+
+The `plugin.command` hook lets you define commands that appear in command listings. Each command has:
+
+- `description`: Brief description shown in autocomplete
+- `aliases`: Alternative names for the command (optional)
+- `sessionOnly`: Whether command requires an active session (optional)
+- `execute`: Function that runs when the command is invoked, receives `{ sessionID, arguments, client }`
+
+Commands are invoked by typing `/command-name` in the TUI.
+
+---
+
+### Show toast notifications
+
+Commands can display toast notifications using the SDK client:
+
+```ts title=".opencode/command/notify.ts"
+export default async () => ({
+  "plugin.command": {
+    notify: {
+      description: "Show a notification",
+      async execute({ arguments: args, client }) {
+        await client.tui.showToast({
+          body: {
+            title: "Notification",
+            message: args || "Hello from plugin!",
+            variant: "success",
+          },
+        })
+      },
+    },
+  },
+})
+```
+
+Available toast variants: `success`, `error`, `warning`.
