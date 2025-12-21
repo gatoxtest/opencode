@@ -26,6 +26,8 @@ export interface DialogSelectProps<T> {
     onTrigger: (option: DialogSelectOption<T>) => void
   }[]
   current?: T
+  hideSearch?: boolean
+  beforeFooter?: JSX.Element
 }
 
 export interface DialogSelectOption<T = any> {
@@ -144,28 +146,32 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   }
 
   const keybind = useKeybind()
+  const allKeybinds = createMemo(() => [
+    {
+      keybind: { name: "return", ctrl: false, meta: false, shift: false, super: false, leader: false },
+      title: "select",
+      disabled: false,
+      onTrigger: (option?: DialogSelectOption<T>) => {
+        if (option) {
+          option.onSelect?.(dialog)
+          props.onSelect?.(option)
+        }
+      },
+    },
+    ...(props.keybind ?? []),
+  ])
+
   useKeyboard((evt) => {
     if (evt.name === "up" || (evt.ctrl && evt.name === "p")) move(-1)
     if (evt.name === "down" || (evt.ctrl && evt.name === "n")) move(1)
     if (evt.name === "pageup") move(-10)
     if (evt.name === "pagedown") move(10)
-    if (evt.name === "return") {
-      const option = selected()
-      if (option) {
-        // evt.preventDefault()
-        if (option.onSelect) option.onSelect(dialog)
-        props.onSelect?.(option)
-      }
-    }
 
-    for (const item of props.keybind ?? []) {
+    for (const item of allKeybinds()) {
       if (item.disabled) continue
       if (Keybind.match(item.keybind, keybind.parse(evt))) {
-        const s = selected()
-        if (s) {
-          evt.preventDefault()
-          item.onTrigger(s)
-        }
+        evt.preventDefault()
+        item.onTrigger(selected())
       }
     }
   })
@@ -181,7 +187,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   }
   props.ref?.(ref)
 
-  const keybinds = createMemo(() => props.keybind?.filter((x) => !x.disabled) ?? [])
+  const keybinds = createMemo(() => allKeybinds().filter((x) => !x.disabled))
 
   return (
     <box gap={1} paddingBottom={1}>
@@ -192,24 +198,36 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           </text>
           <text fg={theme.textMuted}>esc</text>
         </box>
-        <box paddingTop={1} paddingBottom={1}>
-          <input
-            onInput={(e) => {
-              batch(() => {
-                setStore("filter", e)
-                props.onFilter?.(e)
-              })
-            }}
-            focusedBackgroundColor={theme.backgroundPanel}
-            cursorColor={theme.primary}
-            focusedTextColor={theme.textMuted}
-            ref={(r) => {
-              input = r
-              setTimeout(() => input.focus(), 1)
-            }}
-            placeholder={props.placeholder ?? "Search"}
-          />
-        </box>
+        {!props.hideSearch ? (
+          <box paddingTop={1} paddingBottom={1}>
+            <input
+              onInput={(e) => {
+                batch(() => {
+                  setStore("filter", e)
+                  props.onFilter?.(e)
+                })
+              }}
+              focusedBackgroundColor={theme.backgroundPanel}
+              cursorColor={theme.primary}
+              focusedTextColor={theme.textMuted}
+              ref={(r) => {
+                input = r
+                setTimeout(() => input.focus(), 1)
+              }}
+              placeholder={props.placeholder ?? "Search"}
+            />
+          </box>
+        ) : (
+          <box height={0} overflow="hidden" position="absolute" top={-9999}>
+            <input
+              onInput={() => {}}
+              ref={(r) => {
+                input = r
+                setTimeout(() => input.focus(), 1)
+              }}
+            />
+          </box>
+        )}
       </box>
       <scrollbox
         paddingLeft={1}
@@ -266,18 +284,23 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           )}
         </For>
       </scrollbox>
-      <Show when={keybinds().length} fallback={<box flexShrink={0} />}>
-        <box paddingRight={2} paddingLeft={4} flexDirection="row" gap={2} flexShrink={0} paddingTop={1}>
-          <For each={keybinds()}>
-            {(item) => (
-              <text>
-                <span style={{ fg: theme.text }}>
-                  <b>{item.title}</b>{" "}
-                </span>
-                <span style={{ fg: theme.textMuted }}>{Keybind.toString(item.keybind)}</span>
-              </text>
-            )}
-          </For>
+      <Show when={props.beforeFooter || keybinds().length} fallback={<box flexShrink={0} />}>
+        <box paddingTop={1}>
+          <Show when={props.beforeFooter}>{props.beforeFooter}</Show>
+          <Show when={keybinds().length} fallback={<box flexShrink={0} />}>
+            <box paddingRight={2} paddingLeft={4} flexDirection="row" gap={2} flexShrink={0}>
+              <For each={keybinds()}>
+                {(item) => (
+                  <text>
+                    <span style={{ fg: theme.text }}>
+                      <b>{item.title}</b>{" "}
+                    </span>
+                    <span style={{ fg: theme.textMuted }}>{Keybind.toString(item.keybind)}</span>
+                  </text>
+                )}
+              </For>
+            </box>
+          </Show>
         </box>
       </Show>
     </box>

@@ -62,7 +62,7 @@ function init() {
       current.onClose?.()
       setStore("stack", store.stack.slice(0, -1))
       evt.preventDefault()
-      refocus()
+      if (store.stack.length === 0) refocus()
     }
   })
 
@@ -97,6 +97,7 @@ function init() {
       refocus()
     },
     replace(input: any, onClose?: () => void) {
+      console.log("replace dialog", store.stack.length)
       if (store.stack.length === 0) {
         focus = renderer.currentFocusedRenderable
       }
@@ -110,6 +111,25 @@ function init() {
           onClose,
         },
       ])
+    },
+    push(input: any, onClose?: () => void) {
+      console.log("push dialog", store.stack.length)
+      if (store.stack.length === 0) {
+        focus = renderer.currentFocusedRenderable
+      }
+      setStore("stack", [
+        ...store.stack,
+        {
+          element: input,
+          onClose,
+        },
+      ])
+    },
+    pop() {
+      console.log("popping dialog", store.stack.length)
+      if (store.stack.length === 0) return
+      setStore("stack", store.stack.slice(0, -1))
+      if (store.stack.length === 0) refocus()
     },
     get stack() {
       return store.stack

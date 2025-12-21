@@ -1,0 +1,493 @@
+import { TextareaRenderable, TextAttributes } from "@opentui/core"
+import { useTheme, selectedForeground } from "@tui/context/theme"
+import { createEffect, createMemo, createSignal, onMount, Show } from "solid-js"
+import { createStore } from "solid-js/store"
+import { useKeyboard } from "@opentui/solid"
+import { useDialog, type DialogContext } from "@tui/ui/dialog"
+import { DialogSelect, type DialogSelectOption } from "@tui/ui/dialog-select"
+import { DialogPrompt } from "@tui/ui/dialog-prompt"
+import type { Question } from "@/question"
+
+// Types
+interface Answer {
+  value: string | string[] | boolean | null
+  comment?: string
+}
+
+type Answers = Record<string, Answer>
+
+interface QuestionDialogProps {
+  question: Question.Info
+  onSubmit: (answers: Answers) => void
+  onCancel: () => void
+  initialAnswers?: Answers
+}
+
+interface SingleQuestionProps {
+  item: Question.QuestionItem
+  currentAnswer?: Answer
+  onAnswer: (answer: Partial<Answer>) => void // Merges with current answer
+  onCancel: () => void
+}
+
+// Main DialogQuestion - shows list of all questions
+export function DialogQuestion(props: QuestionDialogProps) {
+  const dialog = useDialog()
+  const [answers, setAnswers] = createStore<Answers>(props.initialAnswers ?? {})
+
+  const questions = () => props.question.questions
+  const answeredCount = () =>
+    Object.keys(answers).filter((k) => answers[k]?.value !== undefined && answers[k]?.value !== null).length
+
+  onMount(() => {
+    dialog.setSize("medium")
+  })
+
+  function openQuestion(item: Question.QuestionItem) {
+    const Component = {
+      select: DialogQuestionSelect,
+      "multi-select": DialogQuestionMultiSelect,
+      confirm: DialogQuestionConfirm,
+      text: DialogQuestionText,
+    }[item.type]
+
+    dialog.push(() => (
+      <Component
+        item={item}
+        currentAnswer={answers[item.id]}
+        onAnswer={(partialAnswer) => {
+          // Merge partial answer with existing answer
+          const mergedAnswer = {
+            ...answers[item.id],
+            ...partialAnswer,
+          }
+          setAnswers(item.id, mergedAnswer)
+          // Sync to initialAnswers if provided
+          if (props.initialAnswers) {
+            props.initialAnswers[item.id] = mergedAnswer
+          }
+        }}
+        onCancel={() => dialog.pop()}
+      />
+    ))
+  }
+
+  function submit(finalAnswers?: Answers) {
+    props.onSubmit(finalAnswers ?? answers)
+  }
+
+  // Convert questions to DialogSelect options
+  const selectOptions = createMemo<DialogSelectOption<Question.QuestionItem>[]>(() => {
+    // Access all keys to subscribe to any changes
+    const answerKeys = Object.keys(answers)
+
+    return questions().map((item) => {
+      const answer = answers[item.id]
+      const answerPreview = formatAnswerPreview(item, answer)
+      const comment = answer?.comment ? ` 💬 "${truncate(answer.comment, 30)}"` : ""
+
+      return {
+        title: item.question,
+        value: item,
+        description: answerPreview + comment,
+        onSelect: (ctx) => openQuestion(item),
+      }
+    })
+  })
+
+  // Handle submission with ctrl+enter keybind
+  useKeyboard((evt) => {
+    if (evt.ctrl && evt.name === "return") {
+      evt.preventDefault()
+      submit()
+      return
+    }
+  })
+
+  return (
+    <DialogSelect
+      title={`Questions (${answeredCount()}/${questions().length} answered)`}
+      options={selectOptions()}
+      hideSearch={true}
+      keybind={[
+        {
+          keybind: { name: "return", ctrl: false, meta: false, shift: false, super: false, leader: false },
+          title: "open question",
+          onTrigger: (option) => {
+            if (option.onSelect) option.onSelect(dialog)
+          },
+        },
+        {
+          keybind: { name: "return", ctrl: true, meta: false, shift: false, super: false, leader: false },
+          title: "submit",
+          onTrigger: (option) => {
+            submit()
+            return false
+          },
+        },
+      ]}
+    />
+  )
+}
+
+// Single Select Question Dialog
+function DialogQuestionSelect(props: SingleQuestionProps) {
+  const dialog = useDialog()
+  const { theme } = useTheme()
+  const [comment, setComment] = createSignal<string | undefined>(props.currentAnswer?.comment)
+
+  // Sort options with recommended first
+  const sortedOptions = createMemo(() => {
+    const opts = props.item.options ?? []
+    return [...opts].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0))
+  })
+
+  // Find current selection value
+  const currentValue = createMemo(() => props.currentAnswer?.value)
+
+  onMount(() => {
+    dialog.setSize("medium")
+  })
+
+  function openComment() {
+    dialog.push(() => (
+      <DialogQuestionComment
+        question={props.item.question}
+        value={comment()}
+        onSave={(c) => {
+          const trimmedComment = c.trim() || undefined
+          setComment(trimmedComment)
+          // Update just the comment, merging with existing answer
+          props.onAnswer({ comment: trimmedComment })
+          dialog.pop()
+        }}
+        onCancel={() => dialog.pop()}
+      />
+    ))
+  }
+
+  function confirmSelection(option: { value: string; label: string; recommended?: boolean }) {
+    props.onAnswer({ value: option.value })
+    dialog.pop()
+  }
+
+  // Convert options to DialogSelectOption format
+  const selectOptions = createMemo<DialogSelectOption<{ value: string; label: string; recommended?: boolean }>[]>(() =>
+    sortedOptions().map((option) => ({
+      title: option.label,
+      value: option,
+      footer: option.recommended ? "(Recommended)" : undefined,
+      onSelect: () => confirmSelection(option),
+    })),
+  )
+
+  return (
+    <DialogSelect
+      title={props.item.question}
+      options={selectOptions()}
+      current={sortedOptions().find((o) => o.value === currentValue())}
+      hideSearch={true}
+      beforeFooter={
+        comment() ? (
+          <box paddingLeft={4} paddingRight={4}>
+            <text fg={theme.textMuted}>💬 "{truncate(comment()!, 40)}"</text>
+          </box>
+        ) : undefined
+      }
+      keybind={[
+        {
+          keybind: { name: "c", ctrl: false, meta: false, shift: false, super: false, leader: false },
+          title: "add comment",
+          onTrigger: () => openComment(),
+        },
+      ]}
+    />
+  )
+}
+
+// Multi-Select Question Dialog
+function DialogQuestionMultiSelect(props: SingleQuestionProps) {
+  const dialog = useDialog()
+  const { theme } = useTheme()
+  const [checked, setChecked] = createStore<Record<string, boolean>>({})
+  const [comment, setComment] = createSignal<string | undefined>(props.currentAnswer?.comment)
+
+  // Sort options with recommended first
+  const sortedOptions = createMemo(() => {
+    const opts = props.item.options ?? []
+    return [...opts].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0))
+  })
+
+  // Initialize checked state from current answer
+  createEffect(() => {
+    if (Array.isArray(props.currentAnswer?.value)) {
+      for (const v of props.currentAnswer.value) {
+        setChecked(v, true)
+      }
+    }
+  })
+
+  onMount(() => {
+    dialog.setSize("medium")
+  })
+
+  function openComment() {
+    dialog.push(() => (
+      <DialogQuestionComment
+        question={props.item.question}
+        value={comment()}
+        onSave={(c) => {
+          const trimmedComment = c.trim() || undefined
+          setComment(trimmedComment)
+          // Update just the comment, merging with existing answer
+          props.onAnswer({ comment: trimmedComment })
+          dialog.pop()
+        }}
+        onCancel={() => dialog.pop()}
+      />
+    ))
+  }
+
+  function getSelectedValues(): string[] {
+    return sortedOptions()
+      .filter((o) => checked[o.value])
+      .map((o) => o.value)
+  }
+
+  function confirmSelection() {
+    props.onAnswer({ value: getSelectedValues() })
+    dialog.pop()
+  }
+
+  // Convert options to DialogSelectOption format
+  const selectOptions = createMemo<DialogSelectOption<{ value: string; label: string; recommended?: boolean }>[]>(() =>
+    sortedOptions().map((option) => ({
+      title: option.label,
+      value: option,
+      footer: checked[option.value] ? "☑" : "☐",
+      onSelect: () => {}, // Don't close on select
+    })),
+  )
+
+  return (
+    <DialogSelect
+      title={props.item.question}
+      options={selectOptions()}
+      hideSearch={true}
+      onSelect={() => confirmSelection()}
+      beforeFooter={
+        comment() ? (
+          <box paddingLeft={4} paddingRight={4}>
+            <text fg={theme.textMuted}>💬 "{truncate(comment()!, 40)}"</text>
+          </box>
+        ) : undefined
+      }
+      keybind={[
+        {
+          keybind: { name: "space", ctrl: false, meta: false, shift: false, super: false, leader: false },
+          title: "toggle",
+          onTrigger: (option) => setChecked(option.value.value, !checked[option.value.value]),
+        },
+        {
+          keybind: { name: "c", ctrl: false, meta: false, shift: false, super: false, leader: false },
+          title: "add comment",
+          onTrigger: () => openComment(),
+        },
+      ]}
+    />
+  )
+}
+
+// Confirm (Yes/No) Question Dialog
+function DialogQuestionConfirm(props: SingleQuestionProps) {
+  const dialog = useDialog()
+  const { theme } = useTheme()
+  const [comment, setComment] = createSignal<string | undefined>(props.currentAnswer?.comment)
+
+  // Find current selection value
+  const currentValue = createMemo(() => props.currentAnswer?.value)
+
+  onMount(() => {
+    dialog.setSize("medium")
+  })
+
+  function openComment() {
+    dialog.push(() => (
+      <DialogQuestionComment
+        question={props.item.question}
+        value={comment()}
+        onSave={(c) => {
+          const trimmedComment = c.trim() || undefined
+          setComment(trimmedComment)
+          // Update just the comment, merging with existing answer
+          props.onAnswer({ comment: trimmedComment })
+          dialog.pop()
+        }}
+        onCancel={() => dialog.pop()}
+      />
+    ))
+  }
+
+  function confirmSelection(value: boolean) {
+    props.onAnswer({ value })
+    dialog.pop()
+  }
+
+  // Yes/No options
+  const options = createMemo<DialogSelectOption<boolean>[]>(() => [
+    {
+      title: "Yes",
+      value: true,
+      onSelect: () => confirmSelection(true),
+    },
+    {
+      title: "No",
+      value: false,
+      onSelect: () => confirmSelection(false),
+    },
+  ])
+
+  return (
+    <DialogSelect
+      title={props.item.question}
+      options={options()}
+      current={typeof currentValue() === "boolean" ? currentValue() : undefined}
+      hideSearch={true}
+      beforeFooter={
+        comment() ? (
+          <box paddingLeft={4} paddingRight={4}>
+            <text fg={theme.textMuted}>💬 "{truncate(comment()!, 40)}"</text>
+          </box>
+        ) : undefined
+      }
+      keybind={[
+        {
+          keybind: { name: "c", ctrl: false, meta: false, shift: false, super: false, leader: false },
+          title: "add comment",
+          onTrigger: () => openComment(),
+        },
+      ]}
+    />
+  )
+}
+
+// Text Input Question Dialog
+function DialogQuestionText(props: SingleQuestionProps) {
+  const dialog = useDialog()
+  const placeholder = typeof props.item.default === "string" ? props.item.default : "Enter your response..."
+  const initialValue = typeof props.currentAnswer?.value === "string" ? props.currentAnswer.value : ""
+
+  return (
+    <DialogPrompt
+      title={props.item.question}
+      placeholder={placeholder}
+      value={initialValue}
+      onConfirm={(value) => {
+        const trimmedValue = value.trim()
+        props.onAnswer({ value: trimmedValue || null })
+        dialog.pop()
+      }}
+      onCancel={() => props.onCancel()}
+    />
+  )
+}
+
+// Comment Dialog (nested)
+function DialogQuestionComment(props: {
+  question: string
+  value?: string
+  onSave: (comment: string) => void
+  onCancel: () => void
+}) {
+  const { theme } = useTheme()
+
+  return (
+    <DialogPrompt
+      title={props.question}
+      description={() => <text fg={theme.textMuted}>Add comment</text>}
+      placeholder="Optional comment..."
+      value={props.value}
+      onConfirm={(value) => props.onSave(value)}
+      onCancel={() => props.onCancel()}
+    />
+  )
+}
+
+// Static method to show the dialog
+DialogQuestion.show = (
+  dialog: DialogContext,
+  question: Question.Info,
+): Promise<{ answers: Answers; cancelled: boolean }> => {
+  // Create a persistent answers object that will be shared across re-renders
+  const persistentAnswers: Answers = {}
+
+  return new Promise((resolve) => {
+    let resolved = false
+
+    dialog.replace(
+      () => (
+        <DialogQuestion
+          question={question}
+          initialAnswers={persistentAnswers}
+          onSubmit={(answers) => {
+            if (resolved) return
+            resolved = true
+            resolve({ answers, cancelled: false })
+            // Clear dialog after resolving to prevent onClose from firing
+            setTimeout(() => dialog.clear(), 0)
+          }}
+          onCancel={() => {
+            if (resolved) return
+            resolved = true
+            dialog.clear()
+            resolve({ answers: {}, cancelled: true })
+          }}
+        />
+      ),
+      () => {
+        if (resolved) return
+        resolved = true
+        resolve({ answers: {}, cancelled: true })
+      },
+    )
+  })
+}
+
+// Helper functions
+function formatAnswerPreview(item: Question.QuestionItem, answer?: Answer): string {
+  if (!answer || answer.value === undefined || answer.value === null) {
+    return "(not answered)"
+  }
+
+  if (item.type === "confirm") {
+    return answer.value ? "Yes" : "No"
+  }
+
+  if (item.type === "multi-select" && Array.isArray(answer.value)) {
+    if (answer.value.length === 0) return "(none selected)"
+    const labels = answer.value
+      .map((v) => item.options?.find((o) => o.value === v)?.label ?? v)
+      .slice(0, 2)
+      .join(", ")
+    if (answer.value.length > 2) {
+      return `${labels} +${answer.value.length - 2} more`
+    }
+    return labels
+  }
+
+  if (item.type === "select" && typeof answer.value === "string") {
+    const option = item.options?.find((o) => o.value === answer.value)
+    return option?.label ?? answer.value
+  }
+
+  if (typeof answer.value === "string") {
+    return truncate(answer.value, 40)
+  }
+
+  return String(answer.value)
+}
+
+function truncate(str: string, maxLength: number): string {
+  if (str.length <= maxLength) return str
+  return str.slice(0, maxLength - 3) + "..."
+}
