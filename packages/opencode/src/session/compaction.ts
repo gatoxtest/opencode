@@ -13,10 +13,13 @@ import { Log } from "../util/log"
 import { SessionProcessor } from "./processor"
 import { fn } from "@/util/fn"
 import { Agent } from "@/agent/agent"
+import PROMPT_COMPACT from "../command/template/compact.txt"
 import { Plugin } from "@/plugin"
 
 export namespace SessionCompaction {
   const log = Log.create({ service: "session.compaction" })
+
+  export const DEFAULT_PROMPT = PROMPT_COMPACT
 
   export const Event = {
     Compacted: BusEvent.define(
@@ -89,6 +92,7 @@ export namespace SessionCompaction {
     sessionID: string
     abort: AbortSignal
     auto: boolean
+    prompt: string
   }) {
     const userMessage = input.messages.findLast((m) => m.info.id === input.parentID)!.info as MessageV2.User
     const agent = await Agent.get("compaction")
@@ -146,10 +150,7 @@ export namespace SessionCompaction {
           content: [
             {
               type: "text",
-              text: [
-                "Provide a detailed prompt for continuing our conversation above. Focus on information that would be helpful for continuing the conversation, including what we did, what we're doing, which files we're working on, and what we're going to do next considering new session will not have access to our conversation.",
-                ...compacting.context,
-              ].join("\n\n"),
+              text: [input.prompt, ...compacting.context].join("\n\n"),
             },
           ],
         },
@@ -195,6 +196,7 @@ export namespace SessionCompaction {
         modelID: z.string(),
       }),
       auto: z.boolean(),
+      prompt: z.string(),
     }),
     async (input) => {
       const msg = await Session.updateMessage({
@@ -213,6 +215,7 @@ export namespace SessionCompaction {
         sessionID: msg.sessionID,
         type: "compaction",
         auto: input.auto,
+        prompt: input.prompt,
       })
     },
   )

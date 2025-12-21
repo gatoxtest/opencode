@@ -405,6 +405,7 @@ export type CompactionPart = {
   messageID: string
   type: "compaction"
   auto: boolean
+  prompt: string
 }
 
 export type Part =
@@ -1379,6 +1380,7 @@ export type Config = {
       agent?: string
       model?: string
       subtask?: boolean
+      compact?: boolean
     }
   }
   watcher?: {
@@ -1422,6 +1424,10 @@ export type Config = {
    * Custom username to display in conversations instead of system username
    */
   username?: string
+  /**
+   * Command to use for automatic compaction when context limit is reached. Defaults to 'compact'
+   */
+  auto_compact_command?: string
   /**
    * @deprecated Use `agent` field instead.
    */
@@ -1627,6 +1633,7 @@ export type Command = {
   model?: string
   template: string
   subtask?: boolean
+  compact?: boolean
 }
 
 export type Model = {
@@ -2748,8 +2755,18 @@ export type SessionDiffResponse = SessionDiffResponses[keyof SessionDiffResponse
 
 export type SessionSummarizeData = {
   body?: {
+    /**
+     * Provider ID
+     */
     providerID: string
+    /**
+     * Model ID
+     */
     modelID: string
+    /**
+     * Prompt to use for compaction
+     */
+    prompt: string
   }
   path: {
     /**

@@ -34,6 +34,7 @@ import { spawn } from "child_process"
 import { Command } from "../command"
 import { $, fileURLToPath } from "bun"
 import { ConfigMarkdown } from "../config/markdown"
+import { Config } from "../config/config"
 import { SessionSummary } from "./summary"
 import { NamedError } from "@opencode-ai/util/error"
 import { fn } from "@/util/fn"
@@ -444,12 +445,16 @@ export namespace SessionPrompt {
 
       // pending compaction
       if (task?.type === "compaction") {
+        if (!task.prompt) {
+          throw new Error("Compaction task missing required prompt")
+        }
         const result = await SessionCompaction.process({
           messages: msgs,
           parentID: lastUser.id,
           abort,
           sessionID,
           auto: task.auto,
+          prompt: task.prompt,
         })
         if (result === "stop") break
         continue
@@ -461,11 +466,27 @@ export namespace SessionPrompt {
         lastFinished.summary !== true &&
         SessionCompaction.isOverflow({ tokens: lastFinished.tokens, model })
       ) {
+        const cfg = await Config.get()
+        const compactCommandName = cfg.auto_compact_command ?? "compact"
+        const compactCommand = await Command.get(compactCommandName)
+
+        if (!compactCommand) {
+          const errorMsg =
+            `Auto-compaction command "${compactCommandName}" not found. ` +
+            `Please ensure the command exists or update the "auto_compact_command" config setting.`
+          log.error("auto-compaction command not found", {
+            compactCommandName,
+            auto_compact_command: cfg.auto_compact_command,
+          })
+          throw new Error(errorMsg)
+        }
+
         await SessionCompaction.create({
           sessionID,
           agent: lastUser.agent,
           model: lastUser.model,
           auto: true,
+          prompt: compactCommand.template,
         })
         continue
       }

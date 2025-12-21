@@ -6,6 +6,7 @@ import { Instance } from "../project/instance"
 import { Identifier } from "../id/id"
 import PROMPT_INITIALIZE from "./template/initialize.txt"
 import PROMPT_REVIEW from "./template/review.txt"
+import PROMPT_COMPACT from "./template/compact.txt"
 
 export namespace Command {
   export const Event = {
@@ -28,6 +29,7 @@ export namespace Command {
       model: z.string().optional(),
       template: z.string(),
       subtask: z.boolean().optional(),
+      compact: z.boolean().optional(),
     })
     .meta({
       ref: "Command",
@@ -37,6 +39,7 @@ export namespace Command {
   export const Default = {
     INIT: "init",
     REVIEW: "review",
+    COMPACT: "compact",
   } as const
 
   const state = Instance.state(async () => {
@@ -54,6 +57,12 @@ export namespace Command {
         template: PROMPT_REVIEW.replace("${path}", Instance.worktree),
         subtask: true,
       },
+      [Default.COMPACT]: {
+        name: Default.COMPACT,
+        description: "summarize session for compaction",
+        template: PROMPT_COMPACT,
+        compact: true,
+      },
     }
 
     for (const [name, command] of Object.entries(cfg.command ?? {})) {
@@ -64,6 +73,7 @@ export namespace Command {
         description: command.description,
         template: command.template,
         subtask: command.subtask,
+        compact: command.compact,
       }
     }
 
