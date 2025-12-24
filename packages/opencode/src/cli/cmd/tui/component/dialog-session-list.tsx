@@ -54,7 +54,7 @@ export function DialogSessionList() {
           ) : undefined,
         }
       })
-      .slice(0, 150)
+      .slice(0, sync.data.config.tui?.session_list_limit ?? 150)
   })
 
   createEffect(() => {
