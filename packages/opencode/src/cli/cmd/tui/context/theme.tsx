@@ -94,6 +94,9 @@ type ThemeColors = {
   syntaxType: RGBA
   syntaxOperator: RGBA
   syntaxPunctuation: RGBA
+  syntaxTag: RGBA
+  syntaxAttribute: RGBA
+  syntaxTagDelimiter: RGBA
 }
 
 type Theme = ThemeColors & {
@@ -128,9 +131,15 @@ type ColorValue = HexColor | RefName | Variant | RGBA
 type ThemeJson = {
   $schema?: string
   defs?: Record<string, HexColor | RefName>
-  theme: Omit<Record<keyof ThemeColors, ColorValue>, "selectedListItemText" | "backgroundMenu"> & {
+  theme: Omit<
+    Record<keyof ThemeColors, ColorValue>,
+    "selectedListItemText" | "backgroundMenu" | "syntaxTag" | "syntaxAttribute" | "syntaxTagDelimiter"
+  > & {
     selectedListItemText?: ColorValue
     backgroundMenu?: ColorValue
+    syntaxTag?: ColorValue
+    syntaxAttribute?: ColorValue
+    syntaxTagDelimiter?: ColorValue
     thinkingOpacity?: number
   }
 }
@@ -195,7 +204,15 @@ function resolveTheme(theme: ThemeJson, mode: "dark" | "light") {
 
   const resolved = Object.fromEntries(
     Object.entries(theme.theme)
-      .filter(([key]) => key !== "selectedListItemText" && key !== "backgroundMenu" && key !== "thinkingOpacity")
+      .filter(
+        ([key]) =>
+          key !== "selectedListItemText" &&
+          key !== "backgroundMenu" &&
+          key !== "thinkingOpacity" &&
+          key !== "syntaxTag" &&
+          key !== "syntaxAttribute" &&
+          key !== "syntaxTagDelimiter",
+      )
       .map(([key, value]) => {
         return [key, resolveColor(value as ColorValue)]
       }),
@@ -216,6 +233,24 @@ function resolveTheme(theme: ThemeJson, mode: "dark" | "light") {
     resolved.backgroundMenu = resolveColor(theme.theme.backgroundMenu)
   } else {
     resolved.backgroundMenu = resolved.backgroundElement
+  }
+
+  if (theme.theme.syntaxTag !== undefined) {
+    resolved.syntaxTag = resolveColor(theme.theme.syntaxTag)
+  } else {
+    resolved.syntaxTag = resolved.error
+  }
+
+  if (theme.theme.syntaxAttribute !== undefined) {
+    resolved.syntaxAttribute = resolveColor(theme.theme.syntaxAttribute)
+  } else {
+    resolved.syntaxAttribute = resolved.syntaxKeyword
+  }
+
+  if (theme.theme.syntaxTagDelimiter !== undefined) {
+    resolved.syntaxTagDelimiter = resolveColor(theme.theme.syntaxTagDelimiter)
+  } else {
+    resolved.syntaxTagDelimiter = resolved.syntaxOperator
   }
 
   // Handle thinkingOpacity - optional with default of 0.6
@@ -515,6 +550,9 @@ function generateSystem(colors: TerminalColors, mode: "dark" | "light"): ThemeJs
       syntaxType: ansiColors.cyan,
       syntaxOperator: ansiColors.cyan,
       syntaxPunctuation: fg,
+      syntaxTag: ansiColors.red,
+      syntaxAttribute: ansiColors.magenta,
+      syntaxTagDelimiter: ansiColors.cyan,
     },
   }
 }
@@ -1046,19 +1084,19 @@ function getSyntaxRules(theme: Theme) {
     {
       scope: ["tag"],
       style: {
-        foreground: theme.error,
+        foreground: theme.syntaxTag,
       },
     },
     {
       scope: ["tag.attribute"],
       style: {
-        foreground: theme.syntaxKeyword,
+        foreground: theme.syntaxAttribute,
       },
     },
     {
       scope: ["tag.delimiter"],
       style: {
-        foreground: theme.syntaxOperator,
+        foreground: theme.syntaxTagDelimiter,
       },
     },
     {
