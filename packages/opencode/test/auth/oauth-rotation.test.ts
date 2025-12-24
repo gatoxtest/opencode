@@ -22,7 +22,7 @@ describe("OAuth subscription failover", () => {
       expires: Date.now() + 60_000,
     })
 
-    const baseFetch = async () => {
+    const baseFetch = async (_input: RequestInfo | URL, _init?: RequestInit) => {
       const auth = await Auth.get(providerID)
       expect(auth?.type).toBe("oauth")
       if (!auth || auth.type !== "oauth") return new Response("no auth", { status: 500 })
@@ -96,7 +96,7 @@ describe("OAuth subscription failover", () => {
       expires: Date.now() + 60_000,
     })
 
-    const baseFetch = async () => {
+    const baseFetch = async (_input: RequestInfo | URL, _init?: RequestInit) => {
       const auth = await Auth.get(providerID)
       expect(auth?.type).toBe("oauth")
       if (!auth || auth.type !== "oauth") return new Response("no auth", { status: 500 })

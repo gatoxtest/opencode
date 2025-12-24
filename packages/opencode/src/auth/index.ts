@@ -260,7 +260,7 @@ export namespace Auth {
     return undefined
   }
 
-  export async function get(providerID: string) {
+  export async function get(providerID: string): Promise<Info | undefined> {
     const store = await loadStoreFile()
     const entry = store.providers[providerID]
     if (!entry) return undefined
