@@ -436,8 +436,8 @@ export namespace SessionPrompt {
           time: {
             created: Date.now(),
           },
-          agent: task.parentAgent ?? lastUser.agent,
-          model: task.parentModel ?? lastUser.model,
+          agent: subtasks[0]?.parentAgent ?? lastUser.agent,
+          model: subtasks[0]?.parentModel ?? lastUser.model,
         }
         await Session.updateMessage(summaryUserMsg)
         await Session.updatePart({
