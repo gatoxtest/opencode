@@ -10,6 +10,7 @@ import { SessionPrompt } from "../session/prompt"
 import { iife } from "@/util/iife"
 import { defer } from "@/util/defer"
 import { Config } from "../config/config"
+import { Provider } from "../provider/provider"
 
 export const TaskTool = Tool.define("task", async () => {
   const agents = await Agent.list().then((x) => x.filter((a) => a.mode !== "primary"))
@@ -76,10 +77,12 @@ export const TaskTool = Tool.define("task", async () => {
         })
       })
 
-      const model = ctx.extra?.model ?? agent.model ?? {
-        modelID: msg.info.modelID,
-        providerID: msg.info.providerID,
-      }
+      const defaultModel = await Provider.defaultModel()
+      const model = ctx.extra?.model ??
+        agent.model ?? {
+          modelID: msg.info.modelID ?? defaultModel.modelID,
+          providerID: msg.info.providerID ?? defaultModel.providerID,
+        }
 
       function cancel() {
         SessionPrompt.cancel(session.id)

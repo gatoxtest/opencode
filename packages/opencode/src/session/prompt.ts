@@ -583,7 +583,7 @@ export namespace SessionPrompt {
 
   async function lastModel(sessionID: string) {
     for await (const item of MessageV2.stream(sessionID)) {
-      if (item.info.role === "user") return item.info.model
+      if (item.info.role === "user" && item.info.model?.modelID) return item.info.model
     }
   }
 
@@ -625,7 +625,7 @@ export namespace SessionPrompt {
             abort: options.abortSignal!,
             messageID: input.processor.message.id,
             callID: options.toolCallId,
-            extra: { model: input.model },
+            extra: { model: { modelID: input.model.id, providerID: input.model.providerID } },
             agent: input.agent.name,
             metadata: async (val) => {
               const match = input.processor.partFromToolCall(options.toolCallId)
