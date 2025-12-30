@@ -1351,7 +1351,7 @@ export namespace SessionPrompt {
         }
       }
       if (input.model) return Provider.parseModel(input.model)
-      return sessionModel
+      return sessionModel ?? (await Provider.defaultModel())
     })()
 
     try {
