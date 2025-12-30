@@ -362,6 +362,7 @@ export namespace SessionPrompt {
               messageID: assistantMessage.id,
               sessionID: sessionID,
               abort,
+              extra: { model: task.model },
               async metadata(input) {
                 await Session.updatePart({
                   ...part,
