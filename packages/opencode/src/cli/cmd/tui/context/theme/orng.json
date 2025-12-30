@@ -77,6 +77,14 @@
       "dark": "darkStep11",
       "light": "lightStep11"
     },
+    "selection": {
+      "dark": "darkOrange",
+      "light": "lightStep10"
+    },
+    "selectionForeground": {
+      "dark": "darkStep1",
+      "light": "#ffffff"
+    },
     "background": {
       "dark": "darkStep1",
       "light": "lightStep1"
