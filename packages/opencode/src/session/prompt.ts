@@ -743,7 +743,7 @@ export namespace SessionPrompt {
       },
       tools: input.tools,
       agent: agent.name,
-      model: input.model ?? agent.model ?? (await lastModel(input.sessionID)) ?? (await Provider.defaultModel()),
+      model: input.model ?? (await lastModel(input.sessionID)) ?? agent.model ?? (await Provider.defaultModel()),
       system: input.system,
       variant: input.variant,
     }
@@ -1072,7 +1072,7 @@ export namespace SessionPrompt {
       SessionRevert.cleanup(session)
     }
     const agent = await Agent.get(input.agent)
-    const model = input.model ?? agent.model ?? (await lastModel(input.sessionID)) ?? (await Provider.defaultModel())
+    const model = input.model ?? (await lastModel(input.sessionID)) ?? agent.model ?? (await Provider.defaultModel())
     const userMsg: MessageV2.User = {
       id: Identifier.ascending("message"),
       sessionID: input.sessionID,
