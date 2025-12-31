@@ -1374,6 +1374,7 @@ export namespace SessionPrompt {
               agent: agent.name,
               description: command.description ?? "",
               command: input.command,
+              model: { providerID: model.providerID, modelID: model.modelID },
               parentAgent,
               parentModel,
               // TODO: how can we make task tool accept a more complex input?
