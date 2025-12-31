@@ -78,11 +78,10 @@ export const TaskTool = Tool.define("task", async () => {
       })
 
       const defaultModel = await Provider.defaultModel()
-      const model = ctx.extra?.model ??
-        agent.model ?? {
-          modelID: msg.info.modelID ?? defaultModel.modelID,
-          providerID: msg.info.providerID ?? defaultModel.providerID,
-        }
+      const extraModel = ctx.extra?.model?.modelID ? ctx.extra.model : undefined
+      const agentModel = agent.model?.modelID ? agent.model : undefined
+      const msgModel = msg.info.modelID ? { modelID: msg.info.modelID, providerID: msg.info.providerID } : undefined
+      const model = extraModel ?? agentModel ?? msgModel ?? defaultModel
 
       function cancel() {
         SessionPrompt.cancel(session.id)
