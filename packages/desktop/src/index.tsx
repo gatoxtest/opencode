@@ -15,6 +15,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { getCurrentWindow } from "@tauri-apps/api/window"
 import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification"
 import { relaunch } from "@tauri-apps/plugin-process"
+import { syncCli } from "./cli"
 import pkg from "../package.json"
 
 const root = document.getElementById("root")
@@ -89,6 +90,7 @@ const platform: Platform = {
     if (!UPDATER_ENABLED || !update) return
     if (ostype() === "windows") await invoke("kill_sidecar")
     await update.install()
+    await syncCli()
   },
 
   restart: async () => {
