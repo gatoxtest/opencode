@@ -83,7 +83,7 @@ export namespace ToolRegistry {
           }
           return {
             title: "",
-            output: result,
+            output: result as string,
             metadata: {},
           }
         },
