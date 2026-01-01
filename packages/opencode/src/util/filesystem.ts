@@ -1,8 +1,28 @@
 import { realpathSync } from "fs"
 import { exists } from "fs/promises"
-import { dirname, join, relative } from "path"
+import { dirname, join, normalize, relative } from "path"
+import { tmpdir } from "os"
 
 export namespace Filesystem {
+  const systemTmpDir = normalize(tmpdir())
+  // on macOS /tmp is a symlink to /private/tmp, resolve it
+  const tmpDirResolved = (() => {
+    try {
+      return realpathSync("/tmp")
+    } catch {
+      return null
+    }
+  })()
+
+  export function isAllowedPath(projectDir: string, filepath: string) {
+    const normalized = normalize(filepath)
+    if (contains(projectDir, normalized)) return true
+    if (contains(systemTmpDir, normalized)) return true
+    if (contains("/tmp", normalized)) return true
+    if (tmpDirResolved && contains(tmpDirResolved, normalized)) return true
+    return false
+  }
+
   /**
    * On Windows, normalize a path to its canonical casing using the filesystem.
    * This is needed because Windows paths are case-insensitive but LSP servers
