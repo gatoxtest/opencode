@@ -57,15 +57,6 @@ export namespace ToolRegistry {
     return { custom }
   })
 
-  function isStructuredResult(result: unknown): result is Partial<Tool.Result> & { output: string } {
-    return (
-      typeof result === "object" &&
-      result !== null &&
-      "output" in result &&
-      typeof (result as Record<string, unknown>).output === "string"
-    )
-  }
-
   function fromPlugin(id: string, def: ToolDefinition): Tool.Info {
     return {
       id,
@@ -74,17 +65,17 @@ export namespace ToolRegistry {
         description: def.description,
         execute: async (args, ctx) => {
           const result = await def.execute(args as any, ctx)
-          if (isStructuredResult(result)) {
+          if (typeof result === "string") {
             return {
-              title: result.title ?? "",
-              metadata: result.metadata ?? {},
-              output: result.output,
+              title: "",
+              output: result,
+              metadata: {},
             }
           }
           return {
-            title: "",
-            output: result as string,
-            metadata: {},
+            title: result.title ?? "",
+            metadata: result.metadata ?? {},
+            output: result.output,
           }
         },
       }),
