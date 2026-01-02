@@ -1,6 +1,6 @@
 import { SyntaxStyle, RGBA, type TerminalColors } from "@opentui/core"
 import path from "path"
-import { createEffect, createMemo, onMount } from "solid-js"
+import { createMemo } from "solid-js"
 import { useSync } from "@tui/context/sync"
 import { createSimpleContext } from "./helper"
 import aura from "./theme/aura.json" with { type: "json" }
@@ -36,7 +36,7 @@ import vesper from "./theme/vesper.json" with { type: "json" }
 import zenburn from "./theme/zenburn.json" with { type: "json" }
 import { useKV } from "./kv"
 import { useRenderer } from "@opentui/solid"
-import { createStore, produce } from "solid-js/store"
+import { createStore } from "solid-js/store"
 import { Global } from "@/global"
 import { Filesystem } from "@/util/filesystem"
 
@@ -119,20 +119,26 @@ export function selectedForeground(theme: Theme): RGBA {
 
 type HexColor = `#${string}`
 type RefName = string
-type Variant = {
-  dark: HexColor | RefName
-  light: HexColor | RefName
-}
-type ColorValue = HexColor | RefName | Variant | RGBA
-type ThemeJson = {
+type AnsiCode = number
+type PrimitiveColor = HexColor | RefName | AnsiCode | RGBA
+type Variant = { dark: PrimitiveColor; light: PrimitiveColor }
+type ColorValue = PrimitiveColor | Variant
+
+type BaseThemeJson<V> = {
   $schema?: string
   defs?: Record<string, HexColor | RefName>
-  theme: Omit<Record<keyof ThemeColors, ColorValue>, "selectedListItemText" | "backgroundMenu"> & {
-    selectedListItemText?: ColorValue
-    backgroundMenu?: ColorValue
+  theme: Omit<Record<keyof ThemeColors, V>, "selectedListItemText" | "backgroundMenu"> & {
+    selectedListItemText?: V
+    backgroundMenu?: V
     thinkingOpacity?: number
   }
 }
+
+type ThemeJson = BaseThemeJson<ColorValue>
+
+type RGBAVariant = { dark: RGBA; light: RGBA }
+type RGBAValue = RGBA | RGBAVariant
+type SystemThemeJson = BaseThemeJson<RGBAValue>
 
 export const DEFAULT_THEMES: Record<string, ThemeJson> = {
   aura,
@@ -168,41 +174,48 @@ export const DEFAULT_THEMES: Record<string, ThemeJson> = {
   zenburn,
 }
 
-function resolveTheme(theme: ThemeJson, mode: "dark" | "light") {
+function resolveTheme(theme: ThemeJson, systemTheme: SystemThemeJson | undefined, mode: "dark" | "light") {
   const defs = theme.defs ?? {}
-  function resolveColor(c: ColorValue): RGBA {
-    if (c instanceof RGBA) return c
-    if (typeof c === "string") {
-      if (c === "transparent" || c === "none") return RGBA.fromInts(0, 0, 0, 0)
 
-      if (c.startsWith("#")) return RGBA.fromHex(c)
+  function resolveColor(value: ColorValue, systemKey: keyof ThemeColors): RGBA {
+    if (value instanceof RGBA) return value
+    if (typeof value === "number") return ansiToRgba(value)
+    if (typeof value !== "string") return resolveColor(value[mode], systemKey)
 
-      if (defs[c] != null) {
-        return resolveColor(defs[c])
-      } else if (theme.theme[c as keyof ThemeColors] !== undefined) {
-        return resolveColor(theme.theme[c as keyof ThemeColors]!)
-      } else {
-        throw new Error(`Color reference "${c}" not found in defs or theme`)
-      }
+    switch (value) {
+      case "transparent":
+      case "none":
+        return RGBA.fromInts(0, 0, 0, 0)
+      case "system":
+        const newValue = systemTheme?.theme[systemKey]
+        if (newValue === undefined) return RGBA.fromInts(0, 0, 0, 0)
+        return resolveColor(newValue, systemKey)
     }
-    if (typeof c === "number") {
-      return ansiToRgba(c)
-    }
-    return resolveColor(c[mode])
+
+    if (value.startsWith("#")) return RGBA.fromHex(value)
+    if (defs[value] !== undefined) return resolveColor(defs[value], systemKey)
+
+    const newKey = value as keyof ThemeColors
+    const newValue = theme.theme[newKey]
+    if (newValue !== undefined)
+      // Cross-referencing must update `systemKey`.
+      return resolveColor(newValue, newKey)
+
+    throw new Error(`Color reference "${value}" not found in defs or theme`)
   }
 
   const resolved = Object.fromEntries(
     Object.entries(theme.theme)
       .filter(([key]) => key !== "selectedListItemText" && key !== "backgroundMenu" && key !== "thinkingOpacity")
       .map(([key, value]) => {
-        return [key, resolveColor(value as ColorValue)]
+        return [key, resolveColor(value as ColorValue, key as keyof ThemeColors)]
       }),
   ) as Partial<ThemeColors>
 
   // Handle selectedListItemText separately since it's optional
   const hasSelectedListItemText = theme.theme.selectedListItemText !== undefined
   if (hasSelectedListItemText) {
-    resolved.selectedListItemText = resolveColor(theme.theme.selectedListItemText!)
+    resolved.selectedListItemText = resolveColor(theme.theme.selectedListItemText!, "selectedListItemText")
   } else {
     // Backward compatibility: if selectedListItemText is not defined, use background color
     // This preserves the current behavior for all existing themes
@@ -211,7 +224,7 @@ function resolveTheme(theme: ThemeJson, mode: "dark" | "light") {
 
   // Handle backgroundMenu - optional with fallback to backgroundElement
   if (theme.theme.backgroundMenu !== undefined) {
-    resolved.backgroundMenu = resolveColor(theme.theme.backgroundMenu)
+    resolved.backgroundMenu = resolveColor(theme.theme.backgroundMenu, "backgroundMenu")
   } else {
     resolved.backgroundMenu = resolved.backgroundElement
   }
@@ -271,6 +284,9 @@ function ansiToRgba(code: number): RGBA {
   return RGBA.fromInts(0, 0, 0)
 }
 
+const FALLBACK_THEME = "opencode"
+const SYSTEM_THEME = "system"
+
 export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
   name: "Theme",
   init: (props: { mode: "dark" | "light" }) => {
@@ -279,58 +295,44 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     const [store, setStore] = createStore({
       themes: DEFAULT_THEMES,
       mode: kv.get("theme_mode", props.mode),
-      active: (sync.data.config.theme ?? kv.get("theme", "opencode")) as string,
+      active: (sync.data.config.theme ?? kv.get("theme", FALLBACK_THEME)) as string,
       ready: false,
     })
 
-    createEffect(() => {
-      getCustomThemes()
-        .then((custom) => {
-          setStore(
-            produce((draft) => {
-              Object.assign(draft.themes, custom)
-            }),
-          )
-        })
-        .catch(() => {
-          setStore("active", "opencode")
-        })
-        .finally(() => {
-          if (store.active !== "system") {
-            setStore("ready", true)
-          }
-        })
+    const getCustom = loadCustomThemes().then((themes) => {
+      setStore("themes", themes)
+      return themes
     })
 
-    const renderer = useRenderer()
-    renderer
-      .getPalette({
-        size: 16,
+    const getSystem = detectSystemColors().then((colors) => {
+      const theme = generateSystemTheme(colors)
+      setStore("themes", { [SYSTEM_THEME]: theme })
+    })
+
+    let getTheme
+    if (store.active in DEFAULT_THEMES) {
+      /**
+       * To safeguard against a broken experience, we need at least _some_
+       * default themes to not rely on system color detection. Here we're baking
+       * the assumption that _all_ default themes have this property.
+       */
+      getTheme = Promise.resolve()
+    } else if (store.active === SYSTEM_THEME) {
+      getTheme = getSystem
+    } else {
+      getTheme = getCustom.then((themes) => {
+        const theme = themes[store.active]
+        if (!theme) throw new Error("Missing custom theme")
+        if (referencesSystemTheme(theme)) return getSystem
       })
-      .then((colors) => {
-        if (!colors.palette[0]) {
-          if (store.active === "system") {
-            setStore(
-              produce((draft) => {
-                draft.active = "opencode"
-                draft.ready = true
-              }),
-            )
-          }
-          return
-        }
-        setStore(
-          produce((draft) => {
-            draft.themes.system = generateSystem(colors, store.mode)
-            if (store.active === "system") {
-              draft.ready = true
-            }
-          }),
-        )
-      })
+    }
+
+    getTheme.catch(() => setStore("active", FALLBACK_THEME)).finally(() => setStore("ready", true))
 
     const values = createMemo(() => {
-      return resolveTheme(store.themes[store.active] ?? store.themes.opencode, store.mode)
+      const theme = store.themes[store.active] ?? store.themes[FALLBACK_THEME]
+      const systemTheme = store.themes[SYSTEM_THEME] as SystemThemeJson
+      return resolveTheme(theme, systemTheme, store.mode)
     })
 
     const syntax = createMemo(() => generateSyntax(values()))
@@ -369,8 +371,26 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
   },
 })
 
+async function detectSystemColors() {
+  const colors = await useRenderer().getPalette({ size: 16 })
+  if (colors.palette[0]) return colors
+
+  throw new Error("System color detection failed")
+}
+
+function referencesSystemTheme(value: unknown) {
+  switch (typeof value) {
+    case "object":
+      return Object.values(value || {}).some(referencesSystemTheme)
+    case "string":
+      return value === "system"
+    default:
+      return false
+  }
+}
+
 const CUSTOM_THEME_GLOB = new Bun.Glob("themes/*.json")
-async function getCustomThemes() {
+async function loadCustomThemes() {
   const directories = [
     Global.Path.config,
     ...(await Array.fromAsync(
@@ -396,15 +416,28 @@ async function getCustomThemes() {
   return result
 }
 
-function generateSystem(colors: TerminalColors, mode: "dark" | "light"): ThemeJson {
+function generateSystemTheme(colors: TerminalColors): SystemThemeJson {
   const bg = RGBA.fromHex(colors.defaultBackground ?? colors.palette[0]!)
   const fg = RGBA.fromHex(colors.defaultForeground ?? colors.palette[7]!)
   const palette = colors.palette.filter((x) => x !== null).map((x) => RGBA.fromHex(x))
-  const isDark = mode == "dark"
 
   // Generate gray scale based on terminal background
-  const grays = generateGrayScale(bg, isDark)
-  const textMuted = generateMutedTextColor(bg, isDark)
+  const graysLight = generateGrayScale(bg, false)
+  const graysDark = generateGrayScale(bg, true)
+  const grays: Record<number, RGBAVariant> = {}
+
+  Object.keys(graysDark).forEach((index) => {
+    const i = Number(index)
+    grays[i] = {
+      dark: graysDark[i],
+      light: graysLight[i],
+    }
+  })
+
+  const textMuted = {
+    dark: generateMutedTextColor(bg, true),
+    light: generateMutedTextColor(bg, false),
+  }
 
   // ANSI color references
   const ansiColors = {
