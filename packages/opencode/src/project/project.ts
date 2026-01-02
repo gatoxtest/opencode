@@ -51,7 +51,7 @@ export namespace Project {
       const git = await matches.next().then((x) => x.value)
       await matches.return()
       if (git) {
-        let sandbox = path.dirname(git)
+        let sandbox = Filesystem.nativePath(path.dirname(git))
 
         // cached id calculation
         let id = await Bun.file(path.join(git, "opencode"))
@@ -97,7 +97,7 @@ export namespace Project {
           .cwd(sandbox)
           .text()
           .then((x) => {
-            const dirname = path.dirname(x.trim())
+            const dirname = Filesystem.nativePath(path.dirname(x.trim()))
             if (dirname === ".") return sandbox
             return dirname
           })

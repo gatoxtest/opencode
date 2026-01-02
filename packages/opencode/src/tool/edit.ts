@@ -39,7 +39,8 @@ export const EditTool = Tool.define("edit", {
       throw new Error("oldString and newString must be different")
     }
 
-    const filePath = path.isAbsolute(params.filePath) ? params.filePath : path.join(Instance.directory, params.filePath)
+    const nativePath = Filesystem.nativePath(params.filePath)
+    const filePath = path.isAbsolute(nativePath) ? nativePath : path.join(Instance.directory, nativePath)
     if (!Filesystem.contains(Instance.directory, filePath)) {
       const parentDir = path.dirname(filePath)
       await ctx.ask({
@@ -148,7 +149,7 @@ export const EditTool = Tool.define("edit", {
         diff,
         filediff,
       },
-      title: `${path.relative(Instance.worktree, filePath)}`,
+      title: `${Filesystem.relativePath(Instance.worktree, filePath)}`,
       output,
     }
   },

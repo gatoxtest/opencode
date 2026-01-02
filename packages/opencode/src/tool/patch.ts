@@ -196,7 +196,7 @@ export const PatchTool = Tool.define("patch", {
     }
 
     // Generate output summary
-    const relativePaths = changedFiles.map((filePath) => path.relative(Instance.worktree, filePath))
+    const relativePaths = changedFiles.map((filePath) => Filesystem.relativePath(Instance.worktree, filePath))
     const summary = `${fileChanges.length} files changed`
 
     return {
