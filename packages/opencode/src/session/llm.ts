@@ -55,8 +55,10 @@ export namespace LLM {
     const [language, cfg] = await Promise.all([Provider.getLanguage(input.model), Config.get()])
 
     const system = SystemPrompt.header(input.model.providerID)
+    const assistantInfo = await SystemPrompt.assistantInfo(input.model)
     system.push(
       [
+        assistantInfo,
         // use agent prompt otherwise provider prompt
         ...(input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(input.model)),
         // any custom prompt passed into this call
