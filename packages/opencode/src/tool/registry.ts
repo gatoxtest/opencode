@@ -76,6 +76,7 @@ export namespace ToolRegistry {
             title: result.title ?? "",
             metadata: result.metadata ?? {},
             output: result.output,
+            attachments: result.attachments,
           }
         },
       }),
