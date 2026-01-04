@@ -701,9 +701,27 @@ export namespace Server {
             },
           },
         }),
+        validator(
+          "query",
+          z.object({
+            archived: z.coerce.boolean().optional(),
+          }),
+        ),
         async (c) => {
+          const { archived } = c.req.valid("query")
           const sessions = await Array.fromAsync(Session.list())
-          return c.json(sessions)
+          const filtered = pipe(
+            sessions,
+            filter((s) =>
+              archived === true
+                ? s.time.archived !== undefined
+                : archived === false
+                  ? s.time.archived === undefined
+                  : s.time.archived === undefined,
+            ),
+            sortBy((s) => s.time.updated),
+          )
+          return c.json(filtered)
         },
       )
       .get(
