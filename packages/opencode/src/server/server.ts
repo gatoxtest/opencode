@@ -20,6 +20,7 @@ import { LSP } from "../lsp"
 import { Format } from "../format"
 import { MessageV2 } from "../session/message-v2"
 import { TuiRoute } from "./tui"
+import { IntentRoute } from "./intent"
 import { Instance } from "../project/instance"
 import { Project } from "../project/project"
 import { Vcs } from "../project/vcs"
@@ -1660,6 +1661,7 @@ export namespace Server {
           return c.json(permissions)
         },
       )
+      .route("/intent", IntentRoute)
       .get(
         "/command",
         describeRoute({
