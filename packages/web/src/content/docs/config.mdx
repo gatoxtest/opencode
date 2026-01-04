@@ -405,6 +405,44 @@ You can control context compaction behavior through the `compaction` option.
 
 ---
 
+### Environment Variables
+
+You can set environment variables through the `env` option. These are applied to `process.env` at runtime and are available to providers, MCP servers, and tools.
+
+```json title="opencode.json"
+{
+  "$schema": "https://opencode.ai/config.json",
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-ant-...",
+    "AWS_PROFILE": "profile-name",
+    "CUSTOM_VAR": "value"
+  }
+}
+```
+
+Set a value to `null` to unset an environment variable:
+
+```json title="opencode.json"
+{
+  "$schema": "https://opencode.ai/config.json",
+  "env": {
+    "UNWANTED_VAR": null
+  }
+}
+```
+
+:::note
+Environment variables from config are merged across config files. Later configs override earlier ones for the same key.
+:::
+
+This is useful for:
+
+- Setting provider variables or API keys in config instead of shell environment
+- Configuring MCP server environment
+- Project-specific environment overrides
+
+---
+
 ### Watcher
 
 You can configure file watcher ignore patterns through the `watcher` option.
@@ -557,6 +595,10 @@ Use `{env:VARIABLE_NAME}` to substitute environment variables:
 ```
 
 If the environment variable is not set, it will be replaced with an empty string.
+
+:::note
+The `{env:VAR}` syntax reads from your shell environment only. It does not see variables set via the `env` config option.
+:::
 
 ---
 

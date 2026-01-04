@@ -35,6 +35,17 @@ export namespace Config {
     return merged
   }
 
+  function applyEnv(env: Record<string, string | null> | undefined) {
+    if (!env) return
+    for (const [key, value] of Object.entries(env)) {
+      if (value === null) {
+        delete process.env[key]
+        continue
+      }
+      process.env[key] = value
+    }
+  }
+
   export const state = Instance.state(async () => {
     const auth = await Auth.all()
     let result = await global()
@@ -158,6 +169,8 @@ export namespace Config {
     if (Flag.OPENCODE_DISABLE_PRUNE) {
       result.compaction = { ...result.compaction, prune: false }
     }
+
+    applyEnv(result.env)
 
     return {
       config: result,
@@ -898,6 +911,10 @@ export namespace Config {
           prune: z.boolean().optional().describe("Enable pruning of old tool outputs (default: true)"),
         })
         .optional(),
+      env: z
+        .record(z.string(), z.string().nullable())
+        .optional()
+        .describe("Environment variable overrides. Set to null to unset."),
       experimental: z
         .object({
           hook: z
