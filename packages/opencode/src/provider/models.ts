@@ -4,11 +4,13 @@ import path from "path"
 import z from "zod"
 import { data } from "./models-macro" with { type: "macro" }
 import { Installation } from "../installation"
+import { Config } from "../config/config"
 import { Flag } from "../flag/flag"
 
 export namespace ModelsDev {
   const log = Log.create({ service: "models.dev" })
   const filepath = path.join(Global.Path.cache, "models.json")
+  let timerSetup = false
 
   export const Model = z.object({
     id: z.string(),
@@ -76,7 +78,20 @@ export namespace ModelsDev {
   export type Provider = z.infer<typeof Provider>
 
   export async function get() {
-    refresh()
+    const globalConfig = await Config.global()
+    
+    // Setup timer and immediate refresh only if not skipping refresh
+    if (!globalConfig.experimental?.skip_models_refresh) {
+      // Setup timer only once
+      if (!timerSetup) {
+        timerSetup = true
+        setInterval(() => ModelsDev.refresh(), 60 * 1000 * 60).unref()
+      }
+      
+      // Trigger immediate refresh
+      refresh()
+    }
+    
     const file = Bun.file(filepath)
     const result = await file.json().catch(() => {})
     if (result) return result as Record<string, Provider>
@@ -103,5 +118,3 @@ export namespace ModelsDev {
     if (result && result.ok) await Bun.write(file, await result.text())
   }
 }
-
-setInterval(() => ModelsDev.refresh(), 60 * 1000 * 60).unref()
