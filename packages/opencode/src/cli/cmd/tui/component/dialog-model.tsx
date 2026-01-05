@@ -216,7 +216,8 @@ export function DialogModel(props: { providerID?: string }) {
           title: "Favorite",
           disabled: !connected(),
           onTrigger: (option) => {
-            local.model.toggleFavorite(option.value as { providerID: string; modelID: string })
+            const val = option.value as { providerID: string; modelID: string; category: string }
+            local.model.toggleFavorite({ providerID: val.providerID, modelID: val.modelID })
           },
         },
       ]}
