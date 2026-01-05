@@ -1,10 +1,17 @@
-import { test, expect } from "bun:test"
+import { test, expect, afterEach } from "bun:test"
 import { Config } from "../../src/config/config"
 import { Instance } from "../../src/project/instance"
 import { tmpdir } from "../fixture/fixture"
 import path from "path"
 import fs from "fs/promises"
 import { pathToFileURL } from "url"
+import { Global } from "../../src/global"
+
+// Helper to clean up managed settings after each test
+afterEach(async () => {
+  // Remove managed settings file if it exists
+  await fs.rm(Global.Path.managedConfig, { force: true }).catch(() => {})
+})
 
 test("loads config with defaults when no files exist", async () => {
   await using tmp = await tmpdir()
@@ -865,6 +872,113 @@ test("merges legacy tools with existing permission config", async () => {
         glob: "allow",
         bash: "allow",
       })
+    },
+  })
+})
+
+// Managed settings tests
+// Note: preload.ts sets OPENCODE_TEST_MANAGED_CONFIG which Global.Path.managedConfig uses
+// Tests write to Global.Path.managedConfig, and afterEach cleans it up
+
+async function writeManagedSettings(settings: object) {
+  await fs.mkdir(path.dirname(Global.Path.managedConfig), { recursive: true })
+  await Bun.write(Global.Path.managedConfig, JSON.stringify(settings))
+}
+
+test("managed settings override user settings", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      // Create user settings
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+          model: "user/model",
+          share: "auto",
+          username: "testuser",
+        }),
+      )
+    },
+  })
+
+  // Write managed settings to the test managed config path
+  await writeManagedSettings({
+    $schema: "https://opencode.ai/config.json",
+    model: "managed/model",
+    share: "disabled",
+  })
+
+  await Instance.provide({
+    directory: tmp.path,
+    fn: async () => {
+      const config = await Config.get()
+      // Managed settings should override user settings
+      expect(config.model).toBe("managed/model")
+      expect(config.share).toBe("disabled")
+      // User settings not in managed should still be present
+      expect(config.username).toBe("testuser")
+    },
+  })
+})
+
+test("managed settings override project settings", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      // Create project settings
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+          autoupdate: true,
+          disabled_providers: [],
+          theme: "dark",
+        }),
+      )
+    },
+  })
+
+  await writeManagedSettings({
+    $schema: "https://opencode.ai/config.json",
+    autoupdate: false,
+    disabled_providers: ["openai"],
+  })
+
+  await Instance.provide({
+    directory: tmp.path,
+    fn: async () => {
+      const config = await Config.get()
+      // Managed settings should override project settings
+      expect(config.autoupdate).toBe(false)
+      expect(config.disabled_providers).toEqual(["openai"])
+      // Project settings not in managed should still be present
+      expect(config.theme).toBe("dark")
+    },
+  })
+})
+
+test("missing managed settings file is not an error", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+          model: "user/model",
+        }),
+      )
+    },
+  })
+
+  // Don't write any managed settings - file should not exist
+  // (afterEach cleanup ensures it doesn't exist from previous tests)
+
+  await Instance.provide({
+    directory: tmp.path,
+    fn: async () => {
+      // Should not throw an error
+      const config = await Config.get()
+      // User settings should work normally
+      expect(config.model).toBe("user/model")
     },
   })
 })
