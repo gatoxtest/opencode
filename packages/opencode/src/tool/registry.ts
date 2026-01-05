@@ -64,10 +64,18 @@ export namespace ToolRegistry {
         description: def.description,
         execute: async (args, ctx) => {
           const result = await def.execute(args as any, ctx)
+          if (typeof result === "string") {
+            return {
+              title: "",
+              output: result,
+              metadata: {},
+            }
+          }
           return {
-            title: "",
-            output: result,
-            metadata: {},
+            title: result.title ?? "",
+            metadata: result.metadata ?? {},
+            output: result.output,
+            attachments: result.attachments,
           }
         },
       }),
