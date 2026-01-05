@@ -1611,12 +1611,21 @@ export namespace Server {
             permissionID: z.string(),
           }),
         ),
-        validator("json", z.object({ response: PermissionNext.Reply })),
+        validator(
+          "json",
+          z.object({
+            response: PermissionNext.Reply,
+            interjection: z.string().optional(),
+            message: z.string().optional(),
+          }),
+        ),
         async (c) => {
           const params = c.req.valid("param")
+          const json = c.req.valid("json")
           PermissionNext.reply({
             requestID: params.permissionID,
-            reply: c.req.valid("json").response,
+            reply: json.response,
+            interjection: json.interjection,
           })
           return c.json(true)
         },
@@ -1645,13 +1654,14 @@ export namespace Server {
             requestID: z.string(),
           }),
         ),
-        validator("json", z.object({ reply: PermissionNext.Reply, message: z.string().optional() })),
+        validator("json", z.object({ reply: PermissionNext.Reply, interjection: z.string().optional(), message: z.string().optional() })),
         async (c) => {
           const params = c.req.valid("param")
           const json = c.req.valid("json")
           await PermissionNext.reply({
             requestID: params.requestID,
             reply: json.reply,
+            interjection: json.interjection,
             message: json.message,
           })
           return c.json(true)

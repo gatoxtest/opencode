@@ -209,7 +209,11 @@ export namespace SessionProcessor {
                     })
 
                     if (value.error instanceof PermissionNext.RejectedError) {
-                      blocked = shouldBreak
+                      // Only block processing for actual denials, not interjections
+                      // Interjections contain user suggestions and should allow model to continue
+                      if (!value.error.isInterjection) {
+                        blocked = shouldBreak
+                      }
                     }
                     delete toolcalls[value.toolCallId]
                   }
