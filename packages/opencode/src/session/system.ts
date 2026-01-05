@@ -17,9 +17,15 @@ import PROMPT_CODEX from "./prompt/codex.txt"
 import type { Provider } from "@/provider/provider"
 
 export namespace SystemPrompt {
-  export function header(providerID: string) {
-    if (providerID.includes("anthropic")) return [PROMPT_ANTHROPIC_SPOOF.trim()]
+  function providerSpoof(providerID: string) {
+    if (providerID !== "google-vertex-anthropic" && providerID.includes("anthropic")) {
+      return [PROMPT_ANTHROPIC_SPOOF.trim()]
+    }
     return []
+  }
+
+  export function header(providerID: string) {
+    return [...providerSpoof(providerID)]
   }
 
   export function provider(model: Provider.Model) {
